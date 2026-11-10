@@ -109,12 +109,20 @@ class PengambilanBahanController extends Controller
             $new_transaction_number_produksi = ($lastTransactionProjek ? intval(substr($lastTransactionProjek->kode_pengajuan, 6)) : 0) + 1;
             $kode_pengajuan = 'PB - ' . str_pad($new_transaction_number_produksi, 5, '0', STR_PAD_LEFT);
 
-            if ($user->job_level == 3 && $user->atasan_level3_id === null) {
-                // Job level 3 dan atasan_level3_id null
+            if ($user->job_level == 3 && $user->atasan_level3_id === null && $user->atasan_level2_id === null) {
+                // Job level 3 tanpa atasan level 3 dan level 2: tidak ada yang
+                // bisa menyetujui, jadi slot awal otomatis disetujui.
                 $status_leader = 'Disetujui';
                 // Kirim notifikasi ke Purchasing
                 $targetPhone = $purchasingUser ? $purchasingUser->telephone : null;
                 $recipientName = $purchasingUser ? $purchasingUser->name : 'Purchasing';
+            } elseif ($user->job_level == 3 && $user->atasan_level3_id === null) {
+                // Job level 3 tanpa atasan level 3 tetapi punya Manager: slot awal
+                // jatuh ke Manager (lihat BahanKeluar::approverLeader()), jadi
+                // jangan di-auto-approve.
+                $status_leader = 'Belum disetujui';
+                $targetPhone = $user->atasanLevel2 ? $user->atasanLevel2->telephone : null;
+                $recipientName = $user->atasanLevel2 ? $user->atasanLevel2->name : 'Manager';
             } elseif ($user->job_level == 4 && $user->atasan_level3_id === null && $user->atasan_level2_id === null) {
                 // Job level 4 dan atasan_level3_id, atasan_level2_id null
                 $status_leader = 'Disetujui';
@@ -287,12 +295,20 @@ class PengambilanBahanController extends Controller
             $kode_transaksi = 'KBK - ' . $formatted_number. ' PB';
             $tgl_pengajuan = now()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s');
 
-            if ($user->job_level == 3 && $user->atasan_level3_id === null) {
-                // Job level 3 dan atasan_level3_id null
+            if ($user->job_level == 3 && $user->atasan_level3_id === null && $user->atasan_level2_id === null) {
+                // Job level 3 tanpa atasan level 3 dan level 2: tidak ada yang
+                // bisa menyetujui, jadi slot awal otomatis disetujui.
                 $status_leader = 'Disetujui';
                 // Kirim notifikasi ke Purchasing
                 $targetPhone = $purchasingUser ? $purchasingUser->telephone : null;
                 $recipientName = $purchasingUser ? $purchasingUser->name : 'Purchasing';
+            } elseif ($user->job_level == 3 && $user->atasan_level3_id === null) {
+                // Job level 3 tanpa atasan level 3 tetapi punya Manager: slot awal
+                // jatuh ke Manager (lihat BahanKeluar::approverLeader()), jadi
+                // jangan di-auto-approve.
+                $status_leader = 'Belum disetujui';
+                $targetPhone = $user->atasanLevel2 ? $user->atasanLevel2->telephone : null;
+                $recipientName = $user->atasanLevel2 ? $user->atasanLevel2->name : 'Manager';
             } elseif ($user->job_level == 4 && $user->atasan_level3_id === null && $user->atasan_level2_id === null) {
                 // Job level 4 dan atasan_level3_id, atasan_level2_id null
                 $status_leader = 'Disetujui';

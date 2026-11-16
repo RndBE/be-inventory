@@ -270,6 +270,37 @@ public function downloadPdf(int $id)
         ]);
     }
 
+    /**
+     * Nama item yang stoknya ada tetapi subtotalnya Rp 0.
+     *
+     * Dipakai approval Purchasing: item seperti ini tetap boleh keluar, tetapi
+     * butuh catatan alasan. Item tanpa alokasi stok tidak dihitung di sini,
+     * karena sudah ditolak lebih dulu sebagai stok kosong.
+     *
+     * @param  array<int, array<string, mixed>>  $bahanKeluarDetails
+     * @return array<int, string>
+     */
+    protected function namaItemHargaNol(array $bahanKeluarDetails): array
+    {
+        $nama = [];
+
+        foreach ($bahanKeluarDetails as $item) {
+            if (empty($item['details']) || (float) ($item['sub_total'] ?? 0) !== 0.0) {
+                continue;
+            }
+
+            if (!empty($item['bahan_id'])) {
+                $nama[] = Bahan::find($item['bahan_id'])?->nama_bahan ?? 'Bahan #' . $item['bahan_id'];
+            } elseif (!empty($item['produk_id'])) {
+                $nama[] = BahanSetengahjadiDetails::find($item['produk_id'])?->nama_bahan ?? 'Produk #' . $item['produk_id'];
+            } elseif (!empty($item['produk_jadis_id'])) {
+                $nama[] = ProdukJadiDetails::find($item['produk_jadis_id'])?->nama_produk ?? 'Produk jadi #' . $item['produk_jadis_id'];
+            }
+        }
+
+        return $nama;
+    }
+
     public function update(Request $request, string $id)
     {
         // dd($request->all());
@@ -286,7 +317,11 @@ public function downloadPdf(int $id)
 
             // Validasi semua bahan sebelum memulai transaksi
             foreach ($bahanKeluarDetails as $item) {
-                if (empty($item['details']) || $item['sub_total'] == 0) {
+                // Hanya stok kosong yang membatalkan approval. Subtotal Rp 0 tidak
+                // dihitung sebagai "tidak valid": lot berharga Rp 0 itu sah (misalnya
+                // jasa gratis karena ganti rugi vendor), dan halaman approve sudah
+                // menampilkan peringatan untuk baris seperti itu.
+                if (empty($item['details'])) {
                     $bahanId = $item['bahan_id'] ?? null;
                     $produkId = $item['produk_id'] ?? null;
                     $produkJadisId = $item['produk_jadis_id'] ?? null;
@@ -337,6 +372,19 @@ public function downloadPdf(int $id)
                     'error',
                     "Transaksi dibatalkan: Stok kosong atau tidak valid untuk bahan berikut: $bahanList."
                 );
+            }
+
+            // Item berharga Rp 0 boleh keluar, tetapi alasannya harus tercatat di
+            // Kendala / Catatan Proses supaya harga yang lupa diisi bisa dibedakan
+            // dari gratis atau ganti rugi yang disengaja.
+            $namaItemHargaNol = $this->namaItemHargaNol($bahanKeluarDetails);
+            if (!empty($namaItemHargaNol) && trim((string) $request->input('kendala')) === '') {
+                // withErrors, bukan with('error'): halaman edit hanya menampilkan
+                // error bag, sehingga flash biasa tidak akan terlihat oleh Purchasing.
+                return redirect()->back()->withInput()->withErrors([
+                    'kendala' => 'Item berikut berharga Rp 0: ' . implode(', ', $namaItemHargaNol)
+                        . '. Isi Kendala / Catatan Proses untuk menjelaskan alasannya (misalnya ganti rugi vendor), lalu simpan lagi.',
+                ]);
             }
 
             DB::beginTransaction(); // Mulai transaksi

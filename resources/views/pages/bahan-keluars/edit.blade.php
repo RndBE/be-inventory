@@ -215,12 +215,118 @@
     </div>
     @endif
 
+    {{-- Dialog konfirmasi harga Rp 0: muncul saat Simpan ditekan dan ada item
+         Rp 0 di keranjang, supaya harga yang lupa diisi tidak lolos begitu saja. --}}
+    @if($bahan_keluar->status === 'Belum disetujui')
+    <div id="modalHargaNol" class="hidden fixed inset-0 z-50 flex items-center justify-center"
+        style="background-color: rgba(0,0,0,0.5); backdrop-filter: blur(4px);">
+        <div class="bg-white rounded-xl shadow-xl p-6 w-full max-w-md mx-4">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="flex-shrink-0 w-10 h-10 rounded-full bg-yellow-100 flex items-center justify-center">
+                    <svg class="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-gray-800">Yakin harga Rp 0?</h3>
+                    <p class="text-sm text-gray-500">Kode: {{ $bahan_keluar->kode_transaksi }}</p>
+                </div>
+            </div>
+
+            <p class="text-sm text-gray-600 mb-3">
+                Item berikut dikeluarkan dengan harga <span class="font-semibold text-yellow-800">Rp 0</span>.
+                Setelah disetujui, stok terpotong dengan harga itu dan HPP produksinya ikut Rp 0.
+            </p>
+            <ul id="modalHargaNolDaftar" class="text-sm text-gray-800 font-semibold list-disc list-inside mb-3"></ul>
+            <p class="text-sm text-gray-600 mb-3">
+                Setujui hanya kalau harga Rp 0 memang benar (misalnya ganti rugi vendor), bukan harga yang lupa diisi di Bahan Masuk.
+            </p>
+            {{-- Alasan diisi di sini, lalu disalin ke kolom Kendala / Catatan Proses
+                 di halaman saat disetujui, jadi tersimpan lewat jalur yang sama. --}}
+            <label for="modalHargaNolAlasan" class="block mb-1 text-sm font-medium text-gray-900">
+                Alasan harga Rp 0 <span class="text-red-600">*</span>
+            </label>
+            <textarea id="modalHargaNolAlasan" rows="3" maxlength="2000"
+                class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5"
+                placeholder="Contoh: ganti rugi vendor cutting atas kesalahan potong, jasa tidak ditagih."></textarea>
+            <p class="mt-1 mb-6 text-xs text-gray-500">Wajib diisi. Tombol Ya, Setujui aktif setelah alasan ditulis, dan alasannya tersimpan di Kendala / Catatan Proses.</p>
+
+            <div class="flex justify-end gap-3">
+                <button type="button" id="modalHargaNolBatal"
+                    class="rounded-md px-4 py-2 text-sm font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200">
+                    Batal, periksa dulu
+                </button>
+                <button type="button" id="modalHargaNolLanjut" disabled
+                    class="rounded-md px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed">
+                    Ya, Setujui
+                </button>
+            </div>
+        </div>
+    </div>
+    @endif
+
     <script>
         const saveBtn = document.getElementById('saveButton');
         if (saveBtn) {
+            const formApprove = document.getElementById('produksiForm');
+            const modalHargaNol = document.getElementById('modalHargaNol');
+            const kolomKendala = document.getElementById('kendala_purchasing');
+            const alasanHargaNol = document.getElementById('modalHargaNolAlasan');
+            const tombolLanjutHargaNol = document.getElementById('modalHargaNolLanjut');
+
+            // Ya, Setujui hanya aktif setelah alasan ditulis.
+            function sinkronTombolLanjut() {
+                tombolLanjutHargaNol.disabled = alasanHargaNol.value.trim() === '';
+            }
+
             saveBtn.addEventListener('click', function() {
-                document.getElementById('produksiForm').submit();
+                // Peringatan Rp 0 dirender komponen Livewire, jadi dibaca dari DOM
+                // saat tombol ditekan, bukan saat halaman dimuat.
+                const peringatan = document.querySelector('[data-harga-nol]');
+                if (!peringatan || !modalHargaNol) {
+                    formApprove.submit();
+                    return;
+                }
+
+                const daftar = document.getElementById('modalHargaNolDaftar');
+                daftar.innerHTML = '';
+                peringatan.querySelectorAll('li').forEach(function(li) {
+                    const item = document.createElement('li');
+                    item.textContent = li.textContent.trim();
+                    daftar.appendChild(item);
+                });
+
+                // Kalau Purchasing sudah menulis sesuatu di kolom Kendala halaman,
+                // dibawa ke dialog supaya tidak perlu mengetik ulang.
+                alasanHargaNol.value = kolomKendala ? kolomKendala.value : '';
+                sinkronTombolLanjut();
+                modalHargaNol.classList.remove('hidden');
+                alasanHargaNol.focus();
             });
+
+            if (modalHargaNol) {
+                alasanHargaNol.addEventListener('input', sinkronTombolLanjut);
+
+                document.getElementById('modalHargaNolBatal').addEventListener('click', function() {
+                    // Tulisan yang sudah diketik tidak hilang kalau dialog ditutup.
+                    if (kolomKendala) {
+                        kolomKendala.value = alasanHargaNol.value;
+                    }
+                    modalHargaNol.classList.add('hidden');
+                });
+
+                tombolLanjutHargaNol.addEventListener('click', function() {
+                    const alasan = alasanHargaNol.value.trim();
+                    if (!alasan || !kolomKendala) {
+                        return;
+                    }
+                    // Alasan disimpan lewat kolom Kendala / Catatan Proses yang sama.
+                    kolomKendala.value = alasan;
+                    this.disabled = true;
+                    formApprove.submit();
+                });
+            }
         }
     </script>
 

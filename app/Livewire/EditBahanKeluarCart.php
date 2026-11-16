@@ -56,6 +56,16 @@ class EditBahanKeluarCart extends Component
     public $pendingRusakCount = [];
     public $produksiStatus,$status;
 
+    /**
+     * Item yang stoknya ada tetapi subtotalnya Rp 0, dikunci per id item.
+     *
+     * Approval tidak lagi menolak subtotal Rp 0 (lot berharga Rp 0 itu sah,
+     * misalnya jasa gratis karena ganti rugi vendor). Daftar ini dipakai untuk
+     * menampilkan peringatan supaya harga yang lupa diisi tetap terlihat oleh
+     * Purchasing sebelum menyetujui.
+     */
+    public $itemHargaNol = [];
+
     protected $listeners = [
         'bahanSelected' => 'addToCart',
         'bahanSetengahJadiSelected' => 'addToCart'
@@ -151,6 +161,17 @@ class EditBahanKeluarCart extends Component
                 $satuanInput,
                 $panjangStandar
             );
+
+            if (($this->qty[$finalId] ?? 0) > 0
+                && !empty($this->details[$finalId])
+                && (float) ($this->subtotals[$finalId] ?? 0) == 0.0
+            ) {
+                $namaItem = $detail['bahan']->nama_bahan ?? $detail['bahan']->nama_produk ?? 'Item #' . $finalId;
+                if (!empty($detail['serial_number'])) {
+                    $namaItem .= ' (' . $detail['serial_number'] . ')';
+                }
+                $this->itemHargaNol[$finalId] = $namaItem;
+            }
         }
 
         $this->calculateTotalHarga();

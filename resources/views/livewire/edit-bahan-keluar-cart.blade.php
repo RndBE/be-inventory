@@ -1,6 +1,19 @@
 <div>
     <div class="relative sm:rounded-lg pt-2">
-
+        @if (!empty($itemHargaNol) && $status !== 'Disetujui')
+            {{-- data-harga-nol dibaca script di halaman approve untuk memunculkan
+                 dialog konfirmasi saat Purchasing menekan Simpan. --}}
+            <div data-harga-nol class="p-4 mb-4 text-sm text-yellow-800 bg-yellow-50 border border-yellow-300 rounded-lg dark:bg-gray-700 dark:text-yellow-400" role="alert">
+                <span class="font-semibold">Perhatian: ada item dengan harga Rp 0.</span>
+                Stoknya tersedia dan tetap bisa disetujui, tetapi pastikan harga Rp 0 memang benar (misalnya ganti rugi vendor), bukan harga yang lupa diisi di Bahan Masuk.
+                <span class="font-semibold">Alasannya wajib ditulis saat menekan Simpan</span> dan tersimpan di Kendala / Catatan Proses.
+                <ul class="mt-1 list-disc list-inside">
+                    @foreach ($itemHargaNol as $namaItemHargaNol)
+                        <li>{{ $namaItemHargaNol }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
     </div>
     <div class="border-gray-900/10 pt-2">
         <div class="relative overflow-x-auto shadow-md sm:rounded-lg">
@@ -31,6 +44,9 @@
                             {{ $detail['bahan']->nama_bahan ?? $detail['bahan']->nama_bahan ?? $detail['bahan']->nama_produk ?? null }}
                             @if (!empty($detail['serial_number']))
                                 ({{ $detail['serial_number'] }})
+                            @endif
+                            @if ($status !== 'Disetujui' && isset($itemHargaNol[$detail['bahan_id'] ?? $detail['produk_id'] ?? $detail['produk_jadis_id']]))
+                                <span class="ml-2 inline-flex whitespace-nowrap bg-yellow-100 text-yellow-800 text-xs font-medium px-2 py-0.5 rounded-full border border-yellow-400">Harga Rp 0</span>
                             @endif
                         </td>
 

@@ -156,8 +156,15 @@ class BahanPengajuanCart extends Component
 
     public function updateQuantity($itemId)
     {
-        $requestedQty = $this->qty_pengajuan[$itemId] ?? 0;
-        $item = Bahan::find($itemId);
+        $this->saveCartToSession();
+    }
+
+    /**
+     * Dipanggil Livewire setiap qty_pengajuan.* berubah (lewat debounce di
+     * input), jadi session tetap sinkron tanpa wire:keyup di setiap ketukan.
+     */
+    public function updatedQtyPengajuan()
+    {
         $this->saveCartToSession();
     }
 

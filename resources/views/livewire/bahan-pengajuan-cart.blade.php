@@ -155,10 +155,7 @@
                             </thead>
                             <tbody>
                                 @foreach ($cartItems as $item)
-                                    <input type="hidden" name="cartItems"
-                                        value="{{ json_encode($this->getCartItemsForStorage()) }}">
-
-                                    <tr
+                                    <tr wire:key="pengajuan-{{ $item->id }}"
                                         class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                                         @php
                                             // Pengajuan pembelian tidak memotong stok, jadi angkanya
@@ -191,9 +188,7 @@
                                         <td class="px-6 py-4">
                                             <div class="flex justify-center items-center">
                                                 <input
-                                                    value="{{ old('qty_pengajuan.' . $item->id, $qty_pengajuan[$item->id] ?? 0) }}"
-                                                    type="text" inputmode="decimal" wire:model="qty_pengajuan.{{ $item->id }}"
-                                                    wire:keyup="updateQuantity({{ $item->id }})"
+                                                    type="text" inputmode="decimal" wire:model.live.debounce.300ms="qty_pengajuan.{{ $item->id }}"
                                                     class="bg-gray-50 w-20 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2.5 py-1 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
                                                     placeholder="0" required />
 
@@ -226,6 +221,7 @@
                                 @endforeach
                             </tbody>
                         </table>
+                        <input type="hidden" name="cartItems" value="{{ json_encode($this->getCartItemsForStorage()) }}">
                     </div>
                 </div>
             </div>
@@ -259,10 +255,7 @@
                             </thead>
                             <tbody>
                                 @foreach ($cartItems as $item)
-                                    <input type="hidden" name="cartItems"
-                                        value="{{ json_encode($this->getCartItemsForStorage()) }}">
-
-                                    <tr
+                                    <tr wire:key="pengajuan-{{ $item->id }}"
                                         class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                                         @php
                                             // Pengajuan pembelian tidak memotong stok, jadi angkanya
@@ -289,9 +282,7 @@
                                         <td class="px-6 py-4">
                                             <div class="flex justify-center items-center">
                                                 <input
-                                                    value="{{ old('qty_pengajuan.' . $item->id, $qty_pengajuan[$item->id] ?? 0) }}"
-                                                    type="text" inputmode="decimal" wire:model="qty_pengajuan.{{ $item->id }}"
-                                                    wire:keyup="updateQuantity({{ $item->id }})"
+                                                    type="text" inputmode="decimal" wire:model.live.debounce.300ms="qty_pengajuan.{{ $item->id }}"
                                                     class="bg-gray-50 w-20 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2.5 py-1 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
                                                     placeholder="0" required />
 
@@ -324,6 +315,7 @@
                                 @endforeach
                             </tbody>
                         </table>
+                        <input type="hidden" name="cartItems" value="{{ json_encode($this->getCartItemsForStorage()) }}">
                     </div>
                 </div>
             </div>

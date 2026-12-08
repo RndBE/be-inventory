@@ -68,7 +68,9 @@ class QcProdukSetengahJadiWizard extends Component
             if ($this->step === 2) {
                 $produksi = Produksi::with(['produksiDetails', 'dataBahan'])->find($this->selected_produksi_id);
 
-                $existingKodeList = QcProdukSetengahJadiList::pluck('kode_list')->toArray();
+                $existingRecords = QcProdukSetengahJadiList::get(['kode_list', 'id_bluetooth', 'kode_jenis_unit', 'kode_wiring_unit'])
+                    ->keyBy('kode_list');
+                $existingKodeList = $existingRecords->keys()->toArray();
 
                 $this->selectedProdukList = [];
                 // dd($produksi->toArray());
@@ -92,6 +94,11 @@ class QcProdukSetengahJadiWizard extends Component
                         // Akhiran = nomor unit kumulatif (mis. PRD-20260625160433-11)
                         $kodeList = ($produksi->kode_produksi ?? '') . '-' . $nomorUnit;
 
+                        // Unit yang sudah selesai: tampilkan nilai yang benar-benar tersimpan,
+                        // bukan default, supaya tidak menyesatkan.
+                        $saved = $existingRecords->get($kodeList);
+                        $savedBt = $saved ? ($saved->id_bluetooth ?: '000') : '000';
+
                         $this->selectedProdukList[] = [
                             'bahan_id'      => $produksi->dataBahan->id,
                             'nama_bahan'    => $produksi->dataBahan->nama_bahan ?? '',
@@ -105,11 +112,11 @@ class QcProdukSetengahJadiWizard extends Component
                             'is_selected'   => false,
                             'is_disabled'     => in_array($kodeList, $existingKodeList),
 
-                            'id_bluetooth_option' => '000',   // default radio
-                            'id_bluetooth'        => '000',   // default value
+                            'id_bluetooth_option' => $savedBt === '000' ? '000' : 'custom',
+                            'id_bluetooth'        => $savedBt,
 
-                            'kode_jenis_unit'   => null,
-                            'kode_wiring_unit'  => null,
+                            'kode_jenis_unit'   => $saved->kode_jenis_unit ?? null,
+                            'kode_wiring_unit'  => $saved->kode_wiring_unit ?? null,
                         ];
                     }
                 }

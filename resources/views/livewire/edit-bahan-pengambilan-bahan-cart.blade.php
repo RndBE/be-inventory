@@ -106,8 +106,8 @@
                     @php
                         $grandTotal = 0;
                     @endphp
-                    @foreach ($pengambilanBahanDetails as $detail)
                     <input type="hidden" name="pengambilanBahanDetails" value="{{ json_encode($this->getCartItemsForStorage()) }}">
+                    @foreach ($pengambilanBahanDetails as $detail)
                     <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                         <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ $detail['bahan']->nama_bahan }}</td>
                         @php
@@ -244,7 +244,7 @@
                                 @endphp
                                 <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                                     <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">
-                                        {{ App\Models\Bahan::find($rusak['id'])->nama_bahan ?? 'Unknown' }}
+                                        {{ $this->namaBahanById($rusak['id']) ?? 'Unknown' }}
                                         @if($panjangStandarRusak)
                                             <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">1 {{ $this->labelSatuanBarisRusak($index) === 'cm' ? 'Batang' : $labelRusak }} = {{ $panjangStandarRusak }} cm</span>
                                         @endif

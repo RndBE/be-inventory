@@ -4,6 +4,8 @@ namespace App\Livewire\Concerns;
 
 use App\Helpers\SatuanBahanHelper;
 use App\Models\Bahan;
+use App\Models\BahanSetengahjadiDetails;
+use App\Models\ProdukJadiDetails;
 
 /**
  * Pilihan satuan batang/cm untuk baris retur dan bahan rusak.
@@ -38,6 +40,52 @@ trait MemilihSatuanReturRusak
      * dikirim bolak-balik ke browser oleh Livewire.
      */
     protected $memoPanjangStandarBahan = [];
+
+    /**
+     * Cache nama per request untuk Blade: nama bahan, produk setengah jadi,
+     * produk jadi, dan unit bahan.
+     *
+     * Dulu tiap baris memanggil `Model::find()` sendiri-sendiri di Blade, jadi
+     * satu render = satu query per baris per tabel. Sekarang satu query per
+     * tabel per request (pluck dua kolom), lalu dibaca dari array.
+     */
+    protected $memoNamaBahan = null;
+    protected $memoNamaSetengahJadi = null;
+    protected $memoNamaProdukJadi = null;
+    protected $memoNamaUnitBahan = [];
+
+    public function namaBahanById($id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        $this->memoNamaBahan ??= Bahan::pluck('nama_bahan', 'id')->all();
+
+        return $this->memoNamaBahan[$id] ?? null;
+    }
+
+    public function namaSetengahJadiById($id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        $this->memoNamaSetengahJadi ??= BahanSetengahjadiDetails::pluck('nama_bahan', 'id')->all();
+
+        return $this->memoNamaSetengahJadi[$id] ?? null;
+    }
+
+    public function namaProdukJadiById($id): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+
+        $this->memoNamaProdukJadi ??= ProdukJadiDetails::pluck('nama_produk', 'id')->all();
+
+        return $this->memoNamaProdukJadi[$id] ?? null;
+    }
 
     /**
      * Id bahan pada satu baris retur/rusak, atau null kalau barisnya produk.
@@ -87,7 +135,11 @@ trait MemilihSatuanReturRusak
             return null;
         }
 
-        return Bahan::with('dataUnit')->find($bahanId)?->dataUnit?->nama;
+        if (! array_key_exists($bahanId, $this->memoNamaUnitBahan)) {
+            $this->memoNamaUnitBahan[$bahanId] = Bahan::with('dataUnit')->find($bahanId)?->dataUnit?->nama;
+        }
+
+        return $this->memoNamaUnitBahan[$bahanId];
     }
 
     /**

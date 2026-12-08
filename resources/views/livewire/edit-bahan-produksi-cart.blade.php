@@ -115,8 +115,8 @@
                     @php
                         $grandTotal = 0;
                     @endphp
-                    @foreach($produksiDetails as $detail)
                     <input type="hidden" name="produksiDetails" value="{{ json_encode($this->getCartItemsForStorage()) }}">
+                    @foreach($produksiDetails as $detail)
                     <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                         <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ $detail['bahan']->nama_bahan }}</td>
                         <td class="px-6 py-4 text-gray-900 dark:text-white text-center">
@@ -261,10 +261,10 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($bahanRusak as $index => $rusak)
                         <input type="hidden" name="bahanRusak" value="{{ json_encode($this->getCartItemsForBahanRusak()) }}">
+                        @foreach($bahanRusak as $index => $rusak)
                             <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
-                                <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ App\Models\Bahan::find($rusak['id'])->nama_bahan ?? 'Unknown' }}</td>
+                                <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ $this->namaBahanById($rusak['id']) ?? 'Unknown' }}</td>
                                 {{-- <td class="px-6 py-4">
                                     <div class="flex justify-end items-center">
                                         {{ $rusak['qty'] }} x {{ number_format($rusak['unit_price'], 0, ',', '.') }}
@@ -338,10 +338,10 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach($bahanRetur as $index => $retur)
                         <input type="hidden" name="bahanRetur" value="{{ json_encode($this->getCartItemsForBahanRetur()) }}">
+                        @foreach($bahanRetur as $index => $retur)
                             <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
-                                <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ App\Models\Bahan::find($retur['id'])->nama_bahan ?? 'Unknown' }}</td>
+                                <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ $this->namaBahanById($retur['id']) ?? 'Unknown' }}</td>
                                 {{-- <td class="px-6 py-4">
                                     <div class="flex justify-end items-center">
                                         {{ $retur['qty'] }} x {{ number_format($retur['unit_price'], 0, ',', '.') }}

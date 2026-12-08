@@ -109,14 +109,14 @@
                     @php
                         $grandTotal = 0;
                     @endphp
-                    @foreach ($projekDetails as $detail)
                     <input type="hidden" name="projekDetails" value="{{ json_encode($this->getCartItemsForStorage()) }}">
+                    @foreach ($projekDetails as $detail)
                     <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                         <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">
                             @if (!empty($detail['produk_id']))
-                                {{ App\Models\BahanSetengahjadiDetails::find($detail['produk_id'])->nama_bahan ?? 'Nama Produk Tidak Ditemukan' }}
+                                {{ $this->namaSetengahJadiById($detail['produk_id']) ?? 'Nama Produk Tidak Ditemukan' }}
                             @elseif (!empty($detail['bahan_id']))
-                                {{ App\Models\Bahan::find($detail['bahan_id'])->nama_bahan ?? 'Nama Bahan Tidak Ditemukan' }}
+                                {{ $this->namaBahanById($detail['bahan_id']) ?? 'Nama Bahan Tidak Ditemukan' }}
                             @else
                                 Nama Tidak Ditemukan
                             @endif
@@ -283,17 +283,17 @@
                             </tr>
                         </thead>
                         <tbody>
+                            <input type="hidden" name="bahanRusak" value="{{ json_encode($this->getCartItemsForBahanRusak()) }}">
                             @foreach($bahanRusak as $index => $rusak)
                             @php
                                 // dd($rusak);
                             @endphp
-                            <input type="hidden" name="bahanRusak" value="{{ json_encode($this->getCartItemsForBahanRusak()) }}">
                                 <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                                     <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">
                                         @if (!empty($rusak['produk_id']))
-                                            {{ App\Models\BahanSetengahjadiDetails::find($rusak['produk_id'])->nama_bahan ?? 'Nama Produk Tidak Ditemukan' }}
+                                            {{ $this->namaSetengahJadiById($rusak['produk_id']) ?? 'Nama Produk Tidak Ditemukan' }}
                                         @elseif (!empty($rusak['bahan_id']))
-                                            {{ App\Models\Bahan::find($rusak['bahan_id'])->nama_bahan ?? 'Nama Bahan Tidak Ditemukan' }}
+                                            {{ $this->namaBahanById($rusak['bahan_id']) ?? 'Nama Bahan Tidak Ditemukan' }}
                                         @else
                                             Nama Tidak Ditemukan
                                         @endif
@@ -367,14 +367,14 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach($bahanRetur as $index => $retur)
                             <input type="hidden" name="bahanRetur" value="{{ json_encode($this->getCartItemsForBahanRetur()) }}">
+                            @foreach($bahanRetur as $index => $retur)
                                 <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                                     <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">
                                         @if (!empty($retur['produk_id']))
-                                            {{ App\Models\BahanSetengahjadiDetails::find($retur['produk_id'])->nama_bahan ?? 'Nama Produk Tidak Ditemukan' }}
+                                            {{ $this->namaSetengahJadiById($retur['produk_id']) ?? 'Nama Produk Tidak Ditemukan' }}
                                         @elseif (!empty($retur['bahan_id']))
-                                            {{ App\Models\Bahan::find($retur['bahan_id'])->nama_bahan ?? 'Nama Bahan Tidak Ditemukan' }}
+                                            {{ $this->namaBahanById($retur['bahan_id']) ?? 'Nama Bahan Tidak Ditemukan' }}
                                         @else
                                             Nama Tidak Ditemukan
                                         @endif

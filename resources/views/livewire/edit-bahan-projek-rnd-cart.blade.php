@@ -140,7 +140,7 @@
                         @php
                             $id = $detail['bahan_id'] ?? ($detail['produk_id'] ?? '');
                         @endphp
-                        <tr wire:key= "projek-rnd-detail-{{ $id }}"
+                        <tr wire:key="projek-rnd-detail-{{ $id }}"
                             class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                             <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">
                                 @if (!empty($detail['produk_id']))
@@ -191,10 +191,8 @@
                             <td class="px-6 py-4 text-gray-900 dark:text-white text-center">
                                 <div class="flex items-center">
                                     {{-- <input value="{{ old('qty.' . $id, $qty[$id] ?? 0) }}" type="number" --}}
-                                    <input value="{{ old('qty.' . $id, $qty[$id] ?? 0) }}" type="number"
-                                        wire:model.defer="qty.{{ $id }}"
-                                        wire:keyup="updateQuantity('{{ isset($detail['bahan_id']) ? 'bahan' : 'produk' }}', {{ $id }})"
-                                        wire:change="updateQuantity('{{ isset($detail['bahan_id']) ? 'bahan' : 'produk' }}', {{ $id }})"
+                                    <input type="number"
+                                        wire:model.live.debounce.400ms="qty.{{ $id }}"
                                         class="bg-gray-50 w-20 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2.5 py-1 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
                                         placeholder="0" min="0" required
                                         @if ($this->projekRndStatus === 'Selesai' || $this->projekRndStatus === 'Tidak dilanjutkan') disabled @endif />

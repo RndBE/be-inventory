@@ -66,6 +66,19 @@ class EditBahanProduksiProdukJadiCart extends Component
         $this->produksiProdukJadiId = $produksiProdukJadiId;
         $this->loadProduksi();
         $this->loadBahanKeluar();
+
+            // Input qty tidak lagi memakai atribut value, jadi nilai awalnya
+            // harus ada di state supaya kolom tetap menampilkan 0 dan lolos
+            // validasi `required` seperti sebelumnya.
+        foreach ($this->produksiProdukJadiDetails as $detail) {
+            $kunciQty = ! empty($detail['bahan_id'])
+                ? 'b_' . $detail['bahan_id']
+                : (! empty($detail['produk_id']) ? 'p_' . $detail['produk_id'] : null);
+
+            if ($kunciQty && ! isset($this->qty[$kunciQty])) {
+                $this->qty[$kunciQty] = 0;
+            }
+        }
     }
 
     public function loadProduksi()
@@ -276,6 +289,22 @@ class EditBahanProduksiProdukJadiCart extends Component
         $this->details_raw[$itemId] = $this->details[$itemId];
         $this->calculateSubTotal($itemId);
         $this->editingItemId = null;
+    }
+
+    /**
+     * Dipanggil Livewire setiap qty.* berubah (lewat debounce di input),
+     * menggantikan wire:keyup yang mengirim request di setiap ketukan.
+     * Kunci qty berawalan b_ (bahan) atau p_ (produk setengah jadi).
+     */
+    public function updatedQty($value, $key)
+    {
+        $key = (string) $key;
+
+        if (str_starts_with($key, 'p_')) {
+            $this->updateQuantity('produk', (int) substr($key, 2));
+        } elseif (str_starts_with($key, 'b_')) {
+            $this->updateQuantity('bahan', (int) substr($key, 2));
+        }
     }
 
     public function updateQuantity($type, $itemId)

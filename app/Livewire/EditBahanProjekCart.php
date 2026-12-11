@@ -54,6 +54,7 @@ class EditBahanProjekCart extends Component
     public $isBahanRusakPending = [];
     public $pendingRusakCount = [];
     public $produksiStatus;
+    public $pesanBatasQty = [];
 
     protected $listeners = [
         'bahanSelected' => 'addToCart',
@@ -69,6 +70,14 @@ class EditBahanProjekCart extends Component
         $this->loadBahanKeluar();
 
         foreach ($this->projekDetails as $detail) {
+            // Input qty tidak lagi memakai atribut value, jadi nilai awalnya
+            // harus ada di state supaya kolom tetap menampilkan 0 dan lolos
+            // validasi `required` seperti sebelumnya.
+            $idBaris = $detail['bahan_id'] ?? $detail['produk_id'] ?? null;
+            if ($idBaris && ! isset($this->qty[$idBaris])) {
+                $this->qty[$idBaris] = 0;
+            }
+
             // Simpan bahan_id jika tersedia
             if (!empty($detail['bahan_id'])) {
                 $this->jml_bahan[$detail['bahan_id']] = $detail['jml_bahan'] ?? 0;
@@ -294,6 +303,21 @@ class EditBahanProjekCart extends Component
         $this->editingItemId = null;
     }
 
+    /**
+     * Dipanggil Livewire setiap qty.* berubah (lewat debounce di input),
+     * menggantikan wire:keyup yang mengirim request di setiap ketukan.
+     * Jenis baris (bahan/produk) dicari dari projekDetails karena qty
+     * dikunci oleh id saja.
+     */
+    public function updatedQty($value, $key)
+    {
+        $itemId = (int) $key;
+        $adalahBahan = collect($this->projekDetails)
+            ->contains(fn ($d) => (int) ($d['bahan_id'] ?? 0) === $itemId);
+
+        $this->updateQuantity($adalahBahan ? 'bahan' : 'produk', $itemId);
+    }
+
     public function updateQuantity($type, $itemId)
     {
         $requestedQty = $this->qty[$itemId] ?? 0;
@@ -320,6 +344,17 @@ class EditBahanProjekCart extends Component
                 // `$this->qty` sendiri tetap menyimpan angka apa adanya.
                 $totalAvailable = $purchaseDetails->sum('sisa');
                 $this->qty[$itemId] = $this->batasiQtyInput($itemId, $requestedQty, $totalAvailable);
+        }
+
+        // Kalau angka dipotong karena melebihi stok, beri tahu user supaya
+        // tidak mengira angka yang diketik yang dipakai.
+        if ($requestedQty !== null && $requestedQty !== ''
+            && (float) $this->qty[$itemId] < (float) $requestedQty) {
+            $this->pesanBatasQty[$itemId] = 'Melebihi stok, dibatasi maks '
+                . rtrim(rtrim(number_format((float) $this->qty[$itemId], 2, ',', '.'), '0'), ',')
+                . ' ' . $this->labelSatuanUntuk($itemId) . '.';
+        } else {
+            unset($this->pesanBatasQty[$itemId]);
         }
     }
 

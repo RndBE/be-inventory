@@ -71,6 +71,14 @@ class EditKomponenProjekCart extends Component
         $this->loadBahanKeluar();
 
         foreach ($this->projekDetails as $detail) {
+            // Input qty tidak lagi memakai atribut value, jadi nilai awalnya
+            // harus ada di state supaya kolom tetap menampilkan 0 dan lolos
+            // validasi `required` seperti sebelumnya.
+            $idBaris = $detail['cart_key'] ?? ($detail['bahan_id'] ?? $detail['produk_id'] ?? $detail['produk_jadis_id'] ?? null);
+            if ($idBaris && ! isset($this->qty[$idBaris])) {
+                $this->qty[$idBaris] = 0;
+            }
+
             // Simpan bahan_id jika tersedia
             if (!empty($detail['bahan_id'])) {
                 $this->jml_bahan[$detail['bahan_id']] = $detail['jml_bahan'] ?? 0;
@@ -311,6 +319,30 @@ class EditKomponenProjekCart extends Component
     public function calculateTotalHarga()
     {
         $this->totalharga = array_sum($this->subtotals);
+    }
+
+    /**
+     * Dipanggil Livewire setiap qty.* berubah (lewat debounce di input),
+     * menggantikan wire:keyup yang mengirim request di setiap ketukan.
+     * Jenis baris dicari dari projekDetails lewat cart_key.
+     */
+    public function updatedQty($value, $key)
+    {
+        $detail = collect($this->projekDetails)->first(function ($d) use ($key) {
+            $kunci = $d['cart_key'] ?? ($d['bahan_id'] ?? $d['produk_id'] ?? $d['produk_jadis_id'] ?? null);
+
+            return (string) $kunci === (string) $key;
+        });
+
+        if (! $detail) {
+            return;
+        }
+
+        $type = ! empty($detail['bahan_id'])
+            ? 'bahan'
+            : (! empty($detail['produk_id']) ? 'produk' : 'produk_jadi');
+
+        $this->updateQuantity($type, $key);
     }
 
     public function updateQuantity($type, $cartKey)

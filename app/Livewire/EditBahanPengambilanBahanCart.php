@@ -67,6 +67,12 @@ class EditBahanPengambilanBahanCart extends Component
         foreach ($this->pengambilanBahanDetails as $detail) {
             $bahanId = $detail['bahan']->id;
             $this->jml_bahan[$bahanId] = $detail['jml_bahan'] ?? 0;
+            // Input qty tidak lagi memakai atribut value, jadi nilai awalnya
+            // harus ada di state supaya kolom tetap menampilkan 0 dan lolos
+            // validasi `required` seperti sebelumnya.
+            if (! isset($this->qty[$bahanId])) {
+                $this->qty[$bahanId] = 0;
+            }
             // $this->qty[$bahanId] = $detail['used_materials'] ?? 0;
         }
     }
@@ -257,6 +263,15 @@ class EditBahanPengambilanBahanCart extends Component
         $this->details_raw[$itemId] = $this->details[$itemId];
         $this->calculateSubTotal($itemId);
         $this->editingItemId = null;
+    }
+
+    /**
+     * Dipanggil Livewire setiap qty.* berubah (lewat debounce di input),
+     * menggantikan wire:keyup yang mengirim request di setiap ketukan.
+     */
+    public function updatedQty($value, $key)
+    {
+        $this->updateQuantity((int) $key);
     }
 
     public function updateQuantity($itemId)

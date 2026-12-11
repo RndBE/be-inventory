@@ -109,7 +109,7 @@
                     @endphp
                     <input type="hidden" name="produksiProdukJadiDetails" value="{{ json_encode($this->getCartItemsForStorage()) }}">
                     @foreach ($produksiProdukJadiDetails as $detail)
-                    <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
+                    <tr wire:key="produksi-pj-{{ $detail['bahan_id'] ?? '' }}-{{ $detail['produk_id'] ?? '' }}" class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                         <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">
                             @if (!empty($detail['produk_id']))
                                 {{ $this->namaSetengahJadiById($detail['produk_id']) ?? 'Nama Produk Tidak Ditemukan' }}
@@ -138,10 +138,8 @@
 
                                 {{-- Input untuk Bahan --}}
                                 @if ($bahanId)
-                                    <input value="{{ old('qty.b_'.$bahanId, $qty['b_'.$bahanId] ?? 0) }}"
-                                        type="number"
-                                        wire:model="qty.b_{{ $bahanId }}"
-                                        wire:keyup="updateQuantity('bahan', {{ $bahanId }})"
+                                    <input type="number"
+                                        wire:model.live.debounce.400ms="qty.b_{{ $bahanId }}"
                                         class="bg-gray-50 w-20 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2.5 py-1 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
                                         placeholder="0" min="0" required
                                         @if($this->produksiStatus === 'Selesai') disabled @endif />
@@ -158,10 +156,8 @@
 
                                 {{-- Input untuk Produk --}}
                                 @if ($produkId)
-                                    <input value="{{ old('qty.p_'.$produkId, $qty['p_'.$produkId] ?? 0) }}"
-                                        type="number"
-                                        wire:model="qty.p_{{ $produkId }}"
-                                        wire:keyup="updateQuantity('produk', {{ $produkId }})"
+                                    <input type="number"
+                                        wire:model.live.debounce.400ms="qty.p_{{ $produkId }}"
                                         class="bg-gray-50 w-20 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2.5 py-1 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
                                         placeholder="0" min="0" required
                                         @if($this->produksiStatus === 'Selesai') disabled @endif />

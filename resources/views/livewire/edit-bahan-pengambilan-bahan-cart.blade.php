@@ -108,7 +108,7 @@
                     @endphp
                     <input type="hidden" name="pengambilanBahanDetails" value="{{ json_encode($this->getCartItemsForStorage()) }}">
                     @foreach ($pengambilanBahanDetails as $detail)
-                    <tr class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
+                    <tr wire:key="pengambilan-{{ $detail['bahan']->id }}" class="bg-white border-b dark:bg-gray-800 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600">
                         <td class="px-6 py-4 font-semibold text-gray-900 dark:text-white">{{ $detail['bahan']->nama_bahan }}</td>
                         @php
                             // Bahan batangan stoknya tersimpan dalam cm. Tanpa pilihan satuan,
@@ -118,10 +118,8 @@
                         @endphp
                         <td class="px-6 py-4 text-gray-900 dark:text-white text-center">
                             <div class="flex justify-center items-center">
-                                <input value="{{ old('qty.'.$detail['bahan']->id, $qty[$detail['bahan']->id] ?? 0) }}"
-                                    type="number"
-                                    wire:model="qty.{{ $detail['bahan']->id }}"
-                                    wire:keyup="updateQuantity({{ $detail['bahan']->id }})"
+                                <input type="number"
+                                    wire:model.live.debounce.400ms="qty.{{ $detail['bahan']->id }}"
                                     class="bg-gray-50 w-20 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block px-2.5 py-1 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
                                     placeholder="0" min="0" required @if($this->produksiStatus === 'Selesai') disabled @endif/>
 

@@ -33,6 +33,9 @@ class PembelianBahanExport implements FromArray, WithHeadings, WithStyles
     protected $endMonth;
     protected $monthYear;
 
+    /** Nomor baris sheet (mulai 1) untuk baris "Total", diisi oleh array(). */
+    protected array $barisTotal = [];
+
     public function __construct($startDate, $endDate, $companyName, $divisi = null, $statusFilter = 'Disetujui')
     {
         $this->startDate = $startDate;
@@ -65,7 +68,7 @@ class PembelianBahanExport implements FromArray, WithHeadings, WithStyles
 
         $data[] = $headers;
 
-        $transactions = PembelianBahan::with(['pembelianBahanDetails', 'dataUser'])
+        $transactions = PembelianBahan::with(['pembelianBahanDetails.dataBahan', 'dataUser'])
             ->when($this->statusFilter === 'Disetujui', function ($query) {
                 $query->where('status', 'Disetujui');
             })
@@ -82,10 +85,6 @@ class PembelianBahanExport implements FromArray, WithHeadings, WithStyles
         // Isi data transaksi
         $counter = 1;
         $totalSemua = 0;
-        function formatRupiah($value)
-        {
-            return $value ? 'Rp ' . number_format($value, 0, ',', '.') : '-';
-        }
 
         foreach ($transactions as $transaction) {
             $transactionRow = [
@@ -267,6 +266,8 @@ class PembelianBahanExport implements FromArray, WithHeadings, WithStyles
                 ];
             }
 
+            // Baris sheet = indeks array + 1, karena headings() kosong.
+            $this->barisTotal[] = count($data) + 1;
             $data[] = [
                 '',
                 '',
@@ -280,7 +281,7 @@ class PembelianBahanExport implements FromArray, WithHeadings, WithStyles
                 '',
                 '',
                 'Total',
-                formatRupiah($totalNominal),
+                $this->formatRupiah($totalNominal),
             ];
         }
 
@@ -358,18 +359,43 @@ class PembelianBahanExport implements FromArray, WithHeadings, WithStyles
         $sheet->getStyle("M3:M{$highestRow}")
             ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
-        for ($row = 3; $row <= $highestRow; $row++) {
-            $totalCell = $sheet->getCell("L{$row}");
-            if ($totalCell->getValue() === 'Total') {
-                $sheet->getStyle("G{$row}:M{$row}")
-                    ->getFont()->setBold(true);
-                $sheet->getStyle("G{$row}:M{$row}")
-                    ->getFill()->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()->setARGB('FFFF00');
-                $sheet->getStyle("L{$row}:M{$row}")
-                    ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+        // Baris "Total": tebal + latar kuning di G:M. Baris pertama diberi gaya
+        // dengan cara biasa, sisanya memakai indeks gaya (xf) yang sama per
+        // kolom. Memanggil getStyle() per baris untuk ratusan transaksi lambat,
+        // karena tiap pemanggilan menggandakan gaya lalu mencari kembarannya.
+        $barisTotal = $this->barisTotal;
+        if ($barisTotal) {
+            $contoh = array_shift($barisTotal);
+            $sheet->getStyle("G{$contoh}:M{$contoh}")->applyFromArray([
+                'font' => ['bold' => true],
+                'fill' => [
+                    'fillType'   => Fill::FILL_SOLID,
+                    'startColor' => ['argb' => 'FFFF00'],
+                ],
+            ]);
+            $sheet->getStyle("L{$contoh}:M{$contoh}")
+                ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+
+            $xf = [];
+            foreach (range('G', 'M') as $col) {
+                $xf[$col] = $sheet->getCell("{$col}{$contoh}")->getXfIndex();
+            }
+            foreach ($barisTotal as $row) {
+                foreach ($xf as $col => $index) {
+                    $sheet->getCell("{$col}{$row}")->setXfIndex($index);
+                }
             }
         }
+    }
+
+    /**
+     * Dulu dideklarasikan sebagai fungsi global di dalam array(), sehingga
+     * memanggil array() dua kali dalam satu proses (misalnya dua export
+     * berturut-turut di queue worker) berakhir dengan "Cannot redeclare".
+     */
+    private function formatRupiah($value): string
+    {
+        return $value ? 'Rp ' . number_format($value, 0, ',', '.') : '-';
     }
 
     private function getColumnLetter($index)

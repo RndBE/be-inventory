@@ -21,6 +21,15 @@ class BahanKeluarExport implements FromArray, WithHeadings, WithStyles
     protected ProductFlowService $flowService;
     protected AsalBahanMasukService $asalService;
 
+    /**
+     * Nomor baris sheet (mulai 1) per jenis baris ringkasan, diisi oleh array().
+     * styles() memakainya langsung, jadi tidak perlu membaca ulang setiap sel
+     * kolom G untuk menebak baris mana yang harus diwarnai.
+     */
+    protected array $barisGrup = [];
+    protected array $barisTotalItem = [];
+    protected array $barisSubtotal = [];
+
     public function __construct($startDate, $endDate)
     {
         $this->startDate = $startDate;
@@ -95,6 +104,8 @@ class BahanKeluarExport implements FromArray, WithHeadings, WithStyles
                 : '-';
 
             // ── Baris group header per transaksi ─────────────────────
+            // Baris sheet = indeks array + 1, karena headings() kosong.
+            $this->barisGrup[] = count($data) + 1;
             $data[] = [
                 '',
                 $tglPengajuan,
@@ -160,9 +171,11 @@ class BahanKeluarExport implements FromArray, WithHeadings, WithStyles
             }
 
             // ── Baris "Total Item" (di bawah kolom Kuantitas / H) ────
+            $this->barisTotalItem[] = count($data) + 1;
             $data[] = ['', '', '', '', '', '', 'Total Item', $transactionQty, '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
 
             // ── Baris "Subtotal" (di bawah kolom Jumlah Harga / I) ───
+            $this->barisSubtotal[] = count($data) + 1;
             $data[] = ['', '', '', '', '', '', 'Subtotal', '', $transactionTotal, '', '', '', '', '', '', '', '', '', '', '', '', ''];
         }
 
@@ -240,40 +253,63 @@ class BahanKeluarExport implements FromArray, WithHeadings, WithStyles
             ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
 
         // ── Highlight baris ringkasan ────────────────────────────────
-        for ($row = 4; $row <= $highestRow; $row++) {
-            $cellG = $sheet->getCell("G{$row}")->getValue();
+        // Group header transaksi — biru muda, tebal miring
+        $this->warnaiBaris($sheet, $this->barisGrup, 'E8F4FD', true);
+        // Baris "Total Item" — kuning muda
+        $this->warnaiBaris($sheet, $this->barisTotalItem, 'FFF9C4', false);
+        // Baris "Subtotal" — kuning
+        $this->warnaiBaris($sheet, $this->barisSubtotal, 'FFFACD', false);
 
-            // Group header transaksi (kolom G diawali '—')
-            if (is_string($cellG) && str_starts_with($cellG, '—')) {
-                $sheet->getStyle("A{$row}:{$lastCol}{$row}")
-                    ->getFill()->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()->setARGB('E8F4FD');
-                $sheet->getStyle("A{$row}:{$lastCol}{$row}")
-                    ->getFont()->setBold(true)->setItalic(true);
-            }
+        // ── Lebar kolom tetap ────────────────────────────────────────
+        // setAutoSize() memaksa PhpSpreadsheet mengukur teks di setiap sel
+        // saat file ditulis, dan itu lambat sekali untuk ribuan baris x 22 kolom.
+        $lebar = [
+            'A' => 6,  'B' => 12, 'C' => 10, 'D' => 12, 'E' => 10, 'F' => 14,
+            'G' => 45, 'H' => 10, 'I' => 18, 'J' => 40, 'K' => 20, 'L' => 22,
+            'M' => 24, 'N' => 22, 'O' => 20, 'P' => 14, 'Q' => 12, 'R' => 24,
+            'S' => 14, 'T' => 22, 'U' => 10, 'V' => 24,
+        ];
+        foreach ($lebar as $col => $width) {
+            $sheet->getColumnDimension($col)->setWidth($width);
+        }
+    }
 
-            // Baris "Total Item" — kuning muda
-            if ($cellG === 'Total Item') {
-                $sheet->getStyle("A{$row}:{$lastCol}{$row}")
-                    ->getFont()->setBold(true);
-                $sheet->getStyle("A{$row}:{$lastCol}{$row}")
-                    ->getFill()->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()->setARGB('FFF9C4');
-            }
-
-            // Baris "Subtotal" — kuning
-            if ($cellG === 'Subtotal') {
-                $sheet->getStyle("A{$row}:{$lastCol}{$row}")
-                    ->getFont()->setBold(true);
-                $sheet->getStyle("A{$row}:{$lastCol}{$row}")
-                    ->getFill()->setFillType(Fill::FILL_SOLID)
-                    ->getStartColor()->setARGB('FFFACD');
-            }
+    /**
+     * Beri warna latar dan huruf tebal pada baris-baris ringkasan.
+     *
+     * Memanggil getStyle()->...->set*() untuk tiap baris itu lambat: setiap
+     * pemanggilan memeriksa 22 sel, menggandakan gayanya, lalu mencari gaya
+     * kembar di workbook, dan baris ringkasan bisa ribuan. Karena semua baris
+     * data memiliki gaya per kolom yang sama (border + format kolom), cukup
+     * baris pertama yang diberi gaya dengan cara biasa; baris berikutnya
+     * tinggal memakai indeks gaya (xf) yang sama per kolom.
+     */
+    private function warnaiBaris(Worksheet $sheet, array $baris, string $warna, bool $miring): void
+    {
+        if (!$baris) {
+            return;
         }
 
-        // ── Auto-size semua kolom ────────────────────────────────────
-        foreach (range('A', $lastCol) as $col) {
-            $sheet->getColumnDimension($col)->setAutoSize(true);
+        $kolom  = range('A', 'V');
+        $contoh = array_shift($baris);
+
+        $sheet->getStyle("A{$contoh}:V{$contoh}")->applyFromArray([
+            'font' => ['bold' => true, 'italic' => $miring],
+            'fill' => [
+                'fillType'   => Fill::FILL_SOLID,
+                'startColor' => ['argb' => $warna],
+            ],
+        ]);
+
+        $xf = [];
+        foreach ($kolom as $col) {
+            $xf[$col] = $sheet->getCell("{$col}{$contoh}")->getXfIndex();
+        }
+
+        foreach ($baris as $row) {
+            foreach ($xf as $col => $index) {
+                $sheet->getCell("{$col}{$row}")->setXfIndex($index);
+            }
         }
     }
 }

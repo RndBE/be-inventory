@@ -69,7 +69,16 @@ class BahanKeluarController extends Controller
 
         $filename = 'bahan-keluar-' . $startDate . '-sd-' . $endDate . '.xlsx';
 
-        return Excel::download(new BahanKeluarExport($startDate, $endDate), $filename);
+        // Rentang setahun penuh (~20 ribu baris x 22 kolom) memuncak di ~370 MB,
+        // di atas memory_limit 256M production. Hanya dinaikkan untuk request ini.
+        ini_set('memory_limit', '512M');
+
+        // tgl_pengajuan berjenis datetime. Tanpa jam, tanggal akhir dibaca
+        // sebagai pukul 00:00 sehingga pengajuan di hari terakhir tidak ikut.
+        return Excel::download(
+            new BahanKeluarExport($startDate . ' 00:00:00', $endDate . ' 23:59:59'),
+            $filename
+        );
     }
 
     // public function downloadPdf(int $id)

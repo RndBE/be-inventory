@@ -101,7 +101,12 @@ class EditBahanKeluarCart extends Component
             // Angkanya dinaikkan ke cm di sini supaya sisa stok, subtotal, dan
             // alokasi lot memakai satuan yang sama dengan ledger. Tanpa ini,
             // permintaan 10 batang akan memotong stok 10 cm saja.
-            if ($panjangStandar && $satuanInput === null) {
+            //
+            // Hanya untuk baris lama. Pengajuan dari halaman Edit (proyek,
+            // produksi, dst.) sudah menyimpan cm tetapi `satuan_input`-nya ikut
+            // kosong; kalau dikalikan lagi, 824 cm terbaca 824 batang dan
+            // dipotong ke seluruh sisa stok (kasus KBK-02733, 11 Des 2026).
+            if ($panjangStandar && $satuanInput === null && $this->barisSebelumSatuanCm($detail)) {
                 $requestedQty = SatuanBahanHelper::keSatuanDasar(
                     $requestedQty,
                     SatuanBahanHelper::SATUAN_BATANG,
@@ -179,6 +184,23 @@ class EditBahanKeluarCart extends Component
 
 
 
+    /**
+     * Batas waktu pengajuan yang angkanya masih jumlah batang.
+     *
+     * Bahan batangan dikonversi ke cm mulai 20 Okt 2026 (UTC, sama dengan
+     * kolom created_at). Pengajuan setelah itu selalu menyimpan cm.
+     */
+    public const BATAS_PENGAJUAN_SATUAN_BATANG = '2026-10-20 00:00:00';
+
+    protected function barisSebelumSatuanCm(array $detail): bool
+    {
+        $dibuat = $detail['created_at'] ?? null;
+
+        // Tanpa tanggal tidak bisa dipastikan; anggap cm supaya stok tidak
+        // pernah terkuras karena salah kali.
+        return $dibuat !== null && $dibuat < self::BATAS_PENGAJUAN_SATUAN_BATANG;
+    }
+
     public function loadProduksi()
     {
         $produksi = BahanKeluar::with('bahanKeluarDetails')->find($this->bahanKeluarId);
@@ -215,6 +237,7 @@ class EditBahanKeluarCart extends Component
                     // supaya kolom qty bisa ditampilkan dalam satuan yang dipakai
                     // saat mengajukan, lengkap dengan panjang cm-nya.
                     'satuan_input' => $detail->satuan_input,
+                    'created_at' => $detail->created_at ? $detail->created_at->toDateTimeString() : null,
                     'panjang_standar' => $bahan?->panjang_standar,
                     'stok' => $stok,
                     'jml_bahan' => $detail->jml_bahan,

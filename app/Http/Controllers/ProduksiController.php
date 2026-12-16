@@ -395,6 +395,11 @@ class ProduksiController extends Controller
                 $groupedItems[$item['id']]['qty'] += $item['qty'];
                 $groupedItems[$item['id']]['jml_bahan'] += $item['jml_bahan'];
                 $groupedItems[$item['id']]['sub_total'] += $item['sub_total'];
+                // Jejak satuan input ikut dibawa (lihat store): `qty` sudah dalam satuan
+                // dasar (cm untuk bahan batangan). Tanpa `satuan_input`, halaman approval
+                // Purchasing menganggap angkanya jumlah batang dan mengalikannya lagi.
+                $groupedItems[$item['id']]['qty_input'] = ($groupedItems[$item['id']]['qty_input'] ?? 0) + ($item['qty_input'] ?? 0);
+                $groupedItems[$item['id']]['satuan_input'] = $item['satuan_input'] ?? ($groupedItems[$item['id']]['satuan_input'] ?? null);
                 $totalQty += $item['qty'];  // Tambahkan qty item ke total qty
             }
 

@@ -69,16 +69,28 @@ class BahanKeluarController extends Controller
 
         $filename = 'bahan-keluar-' . $startDate . '-sd-' . $endDate . '.xlsx';
 
-        // Rentang setahun penuh (~20 ribu baris x 22 kolom) memuncak di ~370 MB,
-        // di atas memory_limit 256M production. Hanya dinaikkan untuk request ini.
+        // Cadangan memori untuk rentang panjang. Dengan penulis langsung,
+        // setahun penuh hanya memakai ~100 MB, tetapi batas 256M production
+        // tetap dinaikkan untuk request ini saja.
         ini_set('memory_limit', '512M');
 
         // tgl_pengajuan berjenis datetime. Tanpa jam, tanggal akhir dibaca
         // sebagai pukul 00:00 sehingga pengajuan di hari terakhir tidak ikut.
-        return Excel::download(
-            new BahanKeluarExport($startDate . ' 00:00:00', $endDate . ' 23:59:59'),
-            $filename
-        );
+        $export = new BahanKeluarExport($startDate . ' 00:00:00', $endDate . ' 23:59:59');
+
+        // File ditulis langsung (BahanKeluarExport::simpanXlsx), bukan lewat
+        // Excel::download/PhpSpreadsheet: isi dan tampilannya sama, tetapi
+        // setahun penuh selesai dalam beberapa detik, bukan ~26 detik.
+        $folder = config('excel.temporary_files.local_path', storage_path('framework/cache/laravel-excel'));
+        if (!is_dir($folder)) {
+            mkdir($folder, 0755, true);
+        }
+        $path = $folder . '/bahan-keluar-' . uniqid('', true) . '.xlsx';
+        $export->simpanXlsx($path);
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
     }
 
     // public function downloadPdf(int $id)

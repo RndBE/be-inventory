@@ -260,9 +260,11 @@ public function downloadPdf(int $id)
 
     public function index()
     {
-        // $bahan_keluars = BahanKeluar::with('bahanKeluarDetails')->get();
-        $bahan_keluars = BahanKeluar::with(['bahanKeluarDetails', 'dataUser'])->latest()->get();
-        return view('pages.bahan-keluars.index', compact('bahan_keluars'));
+        // Tabelnya dirender komponen Livewire bahan-keluar-table yang memuat
+        // datanya sendiri per halaman. Dulu di sini seluruh pengajuan beserta
+        // semua detailnya (~20 ribu baris) ikut dimuat tetapi tidak dipakai
+        // view, dan itu yang membuat menu Bahan Keluar butuh ~2 detik.
+        return view('pages.bahan-keluars.index');
     }
 
     public function create()

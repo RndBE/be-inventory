@@ -55,7 +55,7 @@
                             // pilihan satuan. Yang ditampilkan adalah angka dalam satuan yang
                             // dipakai saat mengajukan — 10 batang tetap terbaca 10 — sementara
                             // panjang cm-nya jadi keterangan di sebelahnya.
-                            $bahanBaris = $detail['bahan_id'] ? App\Models\Bahan::find($detail['bahan_id']) : null;
+                            $bahanBaris = $detail['bahan_id'] ? $this->bahanById($detail['bahan_id']) : null;
                             $panjangStandarBaris = $bahanBaris?->panjang_standar;
                             $idBaris = $detail['bahan_id'] ?? $detail['produk_id'] ?? $detail['produk_jadis_id'];
                             $satuanBaris = $satuanInput[$idBaris] ?? null;

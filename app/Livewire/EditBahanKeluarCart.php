@@ -13,6 +13,7 @@ use App\Models\BahanKeluar;
 use App\Models\PurchaseDetail;
 use App\Models\BahanSetengahjadiDetails;
 use App\Models\ProdukJadiDetails;
+use Illuminate\Support\Collection;
 
 class EditBahanKeluarCart extends Component
 {
@@ -55,6 +56,26 @@ class EditBahanKeluarCart extends Component
     public $isBahanRusakPending = [];
     public $pendingRusakCount = [];
     public $produksiStatus,$status;
+
+    /**
+     * Bahan per id (beserta unit), dimuat sekali per request.
+     *
+     * Dulu setiap baris memanggil Bahan::find di tiga tempat (mount,
+     * loadProduksi, dan view) - pengajuan 214 baris jadi 640 query hanya
+     * untuk membaca bahan yang sama. Tidak disimpan sebagai properti publik
+     * supaya tidak ikut diserialisasi Livewire.
+     *
+     * @var array<int, \App\Models\Bahan|null>
+     */
+    protected $memoBahan = [];
+
+    /**
+     * Lot pembelian bersisa per bahan_id, urut FIFO (tgl_masuk), dimuat
+     * sekali per request untuk semua bahan di pengajuan ini.
+     *
+     * @var array<int, \Illuminate\Support\Collection>|null
+     */
+    protected $memoLotPembelian = null;
 
     /**
      * Item yang stoknya ada tetapi subtotalnya Rp 0, dikunci per id item.
@@ -141,15 +162,10 @@ class EditBahanKeluarCart extends Component
                 }
             } else {
                 // Cek stok di purchase details jika bahan_id digunakan
-                $item = Bahan::find($bahanId);
+                $item = $this->bahanById($bahanId);
 
                 if ($item) {
-                    $purchaseDetails = $item->purchaseDetails()
-                        ->where('sisa', '>', 0)
-                        ->join('purchases', 'purchase_details.purchase_id', '=', 'purchases.id')
-                        ->orderBy('purchases.tgl_masuk', 'asc')
-                        ->select('purchase_details.*', 'purchases.tgl_masuk')
-                        ->get();
+                    $purchaseDetails = $this->lotPembelian($bahanId);
 
                     $totalAvailable = $purchaseDetails->sum('sisa');
                     $this->qty[$finalId] = $totalAvailable > 0 ? min($requestedQty, $totalAvailable) : $requestedQty;
@@ -207,6 +223,10 @@ class EditBahanKeluarCart extends Component
 
         if ($produksi) {
             $this->produksiStatus = $produksi->status;
+            $this->muatBahan($produksi->bahanKeluarDetails->pluck('bahan_id')->filter()->all());
+            $stokPerBahan = $this->stokPembelianPerBahan(
+                $produksi->bahanKeluarDetails->pluck('bahan_id')->filter()->all()
+            );
             foreach ($produksi->bahanKeluarDetails as $detail) {
                 $bahan = null;
                 $bahanId = $detail->bahan_id;
@@ -215,8 +235,8 @@ class EditBahanKeluarCart extends Component
                 $stok = 0;
                 if (!empty($detail->bahan_id)) {
                     // Jika bahan_id tersedia, cari di tabel Bahan
-                    $bahan = Bahan::find($detail->bahan_id);
-                    $stok = PurchaseDetail::where('bahan_id', $detail->bahan_id)->sum('sisa');
+                    $bahan = $this->bahanById($detail->bahan_id);
+                    $stok = $stokPerBahan[$detail->bahan_id] ?? 0;
                 } elseif (!empty($detail->produk_id)) {
                     // Jika produk_id tersedia, cari di bahanSetengahjadiDetails
                     $bahan = BahanSetengahjadiDetails::find($detail->produk_id);
@@ -440,12 +460,7 @@ class EditBahanKeluarCart extends Component
                 }
             } else {
                 // Ambil stok dari purchase details
-                $purchaseDetails = PurchaseDetail::where('bahan_id', $bahanId)
-                    ->where('sisa', '>', 0)
-                    ->join('purchases', 'purchase_details.purchase_id', '=', 'purchases.id')
-                    ->orderBy('purchases.tgl_masuk', 'asc')
-                    ->select('purchase_details.*', 'purchases.tgl_masuk')
-                    ->get();
+                $purchaseDetails = $this->lotPembelian($bahanId);
 
                 foreach ($purchaseDetails as $detail) {
                     if ($usedMaterials <= 0) break;
@@ -483,6 +498,100 @@ class EditBahanKeluarCart extends Component
 
 
 
+
+    /**
+     * Bahan untuk satu baris, dari peta yang dimuat sekali per request.
+     */
+    public function bahanById($bahanId)
+    {
+        if (!$bahanId) {
+            return null;
+        }
+
+        if (!array_key_exists($bahanId, $this->memoBahan)) {
+            $this->muatBahan([$bahanId]);
+        }
+
+        return $this->memoBahan[$bahanId] ?? null;
+    }
+
+    /**
+     * Muat bahan (dengan unit) yang belum ada di peta dalam satu query.
+     */
+    protected function muatBahan(array $bahanIds): void
+    {
+        $belum = array_values(array_diff(array_unique(array_map('intval', $bahanIds)), array_keys($this->memoBahan)));
+        if (empty($belum)) {
+            return;
+        }
+
+        $ditemukan = Bahan::with('dataUnit')->whereIn('id', $belum)->get()->keyBy('id');
+        foreach ($belum as $id) {
+            $this->memoBahan[$id] = $ditemukan->get($id);
+        }
+    }
+
+    /**
+     * Total sisa stok pembelian per bahan, satu query untuk semua bahan.
+     *
+     * @return array<int, int|float>
+     */
+    protected function stokPembelianPerBahan(array $bahanIds): array
+    {
+        $bahanIds = array_values(array_unique($bahanIds));
+        if (empty($bahanIds)) {
+            return [];
+        }
+
+        return PurchaseDetail::whereIn('bahan_id', $bahanIds)
+            ->groupBy('bahan_id')
+            ->selectRaw('bahan_id, SUM(sisa) as total_sisa')
+            ->pluck('total_sisa', 'bahan_id')
+            ->all();
+    }
+
+    /**
+     * Lot pembelian bersisa untuk satu bahan, urut FIFO.
+     *
+     * Query dan urutannya sama dengan yang dulu dijalankan per baris; bedanya
+     * semua bahan di pengajuan ini dimuat sekaligus, beserta transaksinya
+     * (kode_transaksi), lalu dipakai bersama oleh mount dan isi form.
+     */
+    public function lotPembelian($bahanId): Collection
+    {
+        if ($this->memoLotPembelian === null) {
+            $bahanIds = collect($this->bahanKeluarDetails)->pluck('bahan_id')->filter()->unique()->values()->all();
+            $this->memoLotPembelian = [];
+
+            if (!empty($bahanIds)) {
+                $this->memoLotPembelian = PurchaseDetail::whereIn('bahan_id', $bahanIds)
+                    ->where('sisa', '>', 0)
+                    ->join('purchases', 'purchase_details.purchase_id', '=', 'purchases.id')
+                    ->orderBy('purchases.tgl_masuk', 'asc')
+                    ->orderBy('purchase_details.id', 'asc')
+                    ->select('purchase_details.*', 'purchases.tgl_masuk')
+                    ->with('purchase')
+                    ->get()
+                    ->groupBy('bahan_id')
+                    ->all();
+            }
+        }
+
+        if (!isset($this->memoLotPembelian[$bahanId])) {
+            // Bahan yang tidak ada di daftar awal (mis. baris baru): pakai
+            // query satu bahan seperti sebelumnya.
+            $this->memoLotPembelian[$bahanId] = PurchaseDetail::where('bahan_id', $bahanId)
+                ->where('sisa', '>', 0)
+                ->join('purchases', 'purchase_details.purchase_id', '=', 'purchases.id')
+                ->orderBy('purchases.tgl_masuk', 'asc')
+                ->orderBy('purchase_details.id', 'asc')
+                ->select('purchase_details.*', 'purchases.tgl_masuk')
+                ->with('purchase')
+                ->get();
+        }
+
+        return $this->memoLotPembelian[$bahanId];
+    }
 
     public function render()
     {

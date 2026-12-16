@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use Livewire\Component;
 use App\Models\BahanKeluar;
+use App\Models\BahanKeluarDetails;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\Auth;
 
@@ -56,11 +57,11 @@ class BahanKeluarTable extends Component
 
     public function calculateTotalHarga()
     {
-        $this->totalHarga = BahanKeluar::where('status', 'Disetujui')->with('bahanKeluarDetails')
-            ->get()
-            ->sum(function ($bahanKeluar) {
-                return $bahanKeluar->bahanKeluarDetails->sum('sub_total');
-            });
+        // Dijumlahkan di database. Dulu semua pengajuan Disetujui beserta
+        // seluruh detailnya dimuat ke PHP hanya untuk satu angka ini.
+        $this->totalHarga = 0 + BahanKeluarDetails::whereHas('bahanKeluar', function ($query) {
+            $query->where('status', 'Disetujui');
+        })->sum('sub_total');
     }
 
     public function editBahanKeluar(int $id)

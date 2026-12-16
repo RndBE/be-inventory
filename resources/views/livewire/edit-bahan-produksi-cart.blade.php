@@ -139,11 +139,7 @@
 
                                         // Tentukan jumlah yang tersedia dan harga satuan yang sesuai
                                         if ($detail['bahan']->jenisBahan->nama === 'Produksi') {
-                                            $bahanSetengahjadiDetails = $detail['bahan']->bahanSetengahjadiDetails()
-                                                ->where('sisa', '>', 0)
-                                                ->with(['bahanSetengahjadi' => function ($query) {
-                                                    $query->orderBy('tgl_masuk', 'asc');
-                                                }])->get();
+                                            $bahanSetengahjadiDetails = $this->lotTersedia($detail['bahan']);
 
                                             // Hitung stok dan gunakan materials
                                             $stokSaatIni = $bahanSetengahjadiDetails->sum('sisa');
@@ -160,11 +156,7 @@
                                                 }
                                             }
                                         } else {
-                                            $purchaseDetails = $detail['bahan']->purchaseDetails()
-                                                ->where('sisa', '>', 0)
-                                                ->with(['purchase' => function ($query) {
-                                                    $query->orderBy('tgl_masuk', 'asc');
-                                                }])->get();
+                                            $purchaseDetails = $this->lotTersedia($detail['bahan']);
 
                                             // Hitung stok dan gunakan materials
                                             $stokSaatIni = $purchaseDetails->sum('sisa');

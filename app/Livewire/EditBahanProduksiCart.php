@@ -9,6 +9,9 @@ use App\Models\Produksi;
 use App\Models\BahanRetur;
 use App\Models\BahanRusak;
 use App\Models\BahanKeluar;
+use App\Models\PurchaseDetail;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use App\Models\BahanSetengahjadiDetails;
 
 class EditBahanProduksiCart extends Component
 {
@@ -57,9 +60,18 @@ class EditBahanProduksiCart extends Component
 
         if ($produksi) {
             $this->produksiStatus = $produksi->status;
+
+            // Semua bahan sekaligus, beserta jenis dan unitnya yang dibaca tiap
+            // baris tabel. Dulu satu Bahan::find() per baris, lalu jenis dan
+            // unitnya masing-masing satu query lagi saat dirender.
+            $bahanPerId = Bahan::with(['jenisBahan', 'dataUnit'])
+                ->whereIn('id', $produksi->produksiDetails->pluck('bahan_id')->filter()->unique())
+                ->get()
+                ->keyBy('id');
+
             foreach ($produksi->produksiDetails as $detail) {
                 $this->produksiDetails[] = [
-                    'bahan' => Bahan::find($detail->bahan_id),
+                    'bahan' => $bahanPerId->get($detail->bahan_id),
                     'qty' => $detail->qty,
                     'jml_bahan' => $detail->jml_bahan,
                     'used_materials' => $detail->used_materials,
@@ -449,6 +461,72 @@ class EditBahanProduksiCart extends Component
         $this->calculateTotalHarga();
     }
 
+    /**
+     * Lot yang masih bersisa per bahan_id, diingat selama satu request.
+     *
+     * Tabel bahan dan input tersembunyi `produksiDetails` sama-sama butuh
+     * daftar lot bersisa untuk setiap baris. Dulu keduanya bertanya ke
+     * database sendiri-sendiri per baris (dua kali jumlah baris, ditambah
+     * query `purchases` yang hasilnya tidak dipakai). Sekarang semua baris
+     * dimuat dengan satu query per jenis sumber, lalu dibaca dari sini.
+     *
+     * Protected supaya tidak ikut dikirim bolak-balik ke browser oleh Livewire.
+     */
+    protected $memoLotTersedia = [];
+
+    /**
+     * Lot bersisa untuk satu bahan: dari bahan setengah jadi kalau jenisnya
+     * Produksi, selain itu dari pembelian. Urutannya urutan id, sama seperti
+     * hasil query per bahan yang lama.
+     */
+    public function lotTersedia($bahan)
+    {
+        if (! array_key_exists($bahan->id, $this->memoLotTersedia)) {
+            $this->muatLotTersedia($bahan);
+        }
+
+        return $this->memoLotTersedia[$bahan->id];
+    }
+
+    protected function muatLotTersedia($diminta): void
+    {
+        $bahans = collect($this->produksiDetails)
+            ->pluck('bahan')
+            ->filter()
+            ->push($diminta)
+            ->reject(fn ($bahan) => array_key_exists($bahan->id, $this->memoLotTersedia))
+            ->unique('id')
+            ->values();
+
+        (new EloquentCollection($bahans->all()))->loadMissing('jenisBahan');
+
+        [$setengahJadi, $pembelian] = $bahans->partition(
+            fn ($bahan) => $bahan->jenisBahan->nama === 'Produksi'
+        );
+
+        $lotSetengahJadi = $setengahJadi->isEmpty() ? collect() : BahanSetengahjadiDetails::query()
+            ->whereIn('bahan_id', $setengahJadi->pluck('id'))
+            ->where('sisa', '>', 0)
+            ->orderBy('id')
+            ->get()
+            ->groupBy('bahan_id');
+
+        $lotPembelian = $pembelian->isEmpty() ? collect() : PurchaseDetail::query()
+            ->whereIn('bahan_id', $pembelian->pluck('id'))
+            ->where('sisa', '>', 0)
+            ->orderBy('id')
+            ->get()
+            ->groupBy('bahan_id');
+
+        foreach ($setengahJadi as $bahan) {
+            $this->memoLotTersedia[$bahan->id] = $lotSetengahJadi->get($bahan->id, collect());
+        }
+
+        foreach ($pembelian as $bahan) {
+            $this->memoLotTersedia[$bahan->id] = $lotPembelian->get($bahan->id, collect());
+        }
+    }
+
     public function getCartItemsForStorage()
     {
         $grandTotal = 0;
@@ -468,11 +546,7 @@ class EditBahanProduksiCart extends Component
             $details = [];
 
             if ($item['bahan']->jenisBahan->nama === 'Produksi') {
-                $bahanSetengahjadiDetails = $item['bahan']->bahanSetengahjadiDetails()
-                    ->where('sisa', '>', 0)
-                    ->with(['bahanSetengahjadi' => function ($query) {
-                        $query->orderBy('tgl_masuk', 'asc');
-                    }])->get();
+                $bahanSetengahjadiDetails = $this->lotTersedia($item['bahan']);
 
                 // Hitung used materials dan detailnya
                 foreach ($bahanSetengahjadiDetails as $bahan) {
@@ -491,11 +565,7 @@ class EditBahanProduksiCart extends Component
                 }
             } else {
                 // Cek purchase details
-                $purchaseDetails = $item['bahan']->purchaseDetails()
-                    ->where('sisa', '>', 0)
-                    ->with(['purchase' => function ($query) {
-                        $query->orderBy('tgl_masuk', 'asc');
-                    }])->get();
+                $purchaseDetails = $this->lotTersedia($item['bahan']);
 
                 // Hitung used materials dan detailnya
                 foreach ($purchaseDetails as $purchase) {
@@ -705,6 +775,12 @@ class EditBahanProduksiCart extends Component
 
     public function render()
     {
+        // Pada request Livewire berikutnya (klik, ketik), model bahan dimuat
+        // ulang satu per satu tanpa relasinya. Jenis dan unit yang dibaca tiap
+        // baris tabel dimuat sekaligus di sini, bukan satu query per baris.
+        (new EloquentCollection(collect($this->produksiDetails)->pluck('bahan')->filter()->all()))
+            ->loadMissing(['jenisBahan', 'dataUnit']);
+
         $produksiTotal = array_sum(array_column($this->produksiDetails, 'sub_total'));
 
         return view('livewire.edit-bahan-produksi-cart', [

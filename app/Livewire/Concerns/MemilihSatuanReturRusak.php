@@ -6,6 +6,7 @@ use App\Helpers\SatuanBahanHelper;
 use App\Models\Bahan;
 use App\Models\BahanSetengahjadiDetails;
 use App\Models\ProdukJadiDetails;
+use App\Models\Unit;
 
 /**
  * Pilihan satuan batang/cm untuk baris retur dan bahan rusak.
@@ -140,6 +141,36 @@ trait MemilihSatuanReturRusak
         }
 
         return $this->memoNamaUnitBahan[$bahanId];
+    }
+
+    /**
+     * Peta bahan_id => nama unit untuk seluruh tabel, dimuat sekali per request.
+     */
+    protected $memoPetaUnitBahan = null;
+
+    /**
+     * Nama unit bahan untuk Blade, mis. "Batang" — tanpa query per baris.
+     *
+     * Hasilnya sama dengan `Bahan::find($id)?->dataUnit?->nama` yang dulu
+     * dipanggil di setiap baris tabel: null kalau bahannya tidak ada, tidak
+     * punya unit, atau unitnya sudah tidak ada. Bedanya, dua tabel itu dibaca
+     * sekali saja per request, bukan dua query untuk setiap baris.
+     */
+    public function namaUnitBahanById($bahanId): ?string
+    {
+        if ($bahanId === null || $bahanId === '') {
+            return null;
+        }
+
+        if ($this->memoPetaUnitBahan === null) {
+            $namaUnit = Unit::pluck('nama', 'id');
+
+            $this->memoPetaUnitBahan = Bahan::pluck('unit_id', 'id')
+                ->map(fn ($unitId) => $unitId === null ? null : ($namaUnit[$unitId] ?? null))
+                ->all();
+        }
+
+        return $this->memoPetaUnitBahan[$bahanId] ?? null;
     }
 
     /**

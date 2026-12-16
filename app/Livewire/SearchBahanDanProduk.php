@@ -134,7 +134,18 @@ class SearchBahanDanProduk extends Component
             });
 
         // Bahan Setengah Jadi
+        // Kode dan gambar diambil dari master bahan yang namanya sama. Dulu
+        // itu dua query per baris; sekarang dua subquery di query yang sama,
+        // dengan kondisi yang persis sama (`nama_bahan = ...` limit 1).
         $bahanSetengahJadiResults = BahanSetengahjadiDetails::with('bahanSetengahjadi', 'dataBahan.dataUnit')
+            ->addSelect([
+                'kode_bahan_master' => Bahan::select('kode_bahan')
+                    ->whereColumn('bahan.nama_bahan', 'bahan_setengahjadi_details.nama_bahan')
+                    ->limit(1),
+                'gambar_bahan_master' => Bahan::select('gambar')
+                    ->whereColumn('bahan.nama_bahan', 'bahan_setengahjadi_details.nama_bahan')
+                    ->limit(1),
+            ])
             ->where('sisa', '>', 0)
             ->when($this->query, function ($query) {
                 $query->where('nama_bahan', 'like', '%' . $this->query . '%')
@@ -148,11 +159,8 @@ class SearchBahanDanProduk extends Component
             ->get()
             ->map(function ($bahanSetengahJadiDetail) {
 
-                $kodeBahan = Bahan::where('nama_bahan', $bahanSetengahJadiDetail->nama_bahan)
-                    ->value('kode_bahan');
-
-                $gambarBahan = Bahan::where('nama_bahan', $bahanSetengahJadiDetail->nama_bahan)
-                    ->value('gambar');
+                $kodeBahan = $bahanSetengahJadiDetail->kode_bahan_master;
+                $gambarBahan = $bahanSetengahJadiDetail->gambar_bahan_master;
 
                 return [
                     'type' => 'setengahjadi',
@@ -167,7 +175,14 @@ class SearchBahanDanProduk extends Component
             });
 
         // Produk Jadi
-        $produkJadiResults = ProdukJadiDetails::with('dataProduk')
+        // Sama seperti di atas: kode dari master produk jadi lewat subquery,
+        // dan rantai relasi untuk gambar dimuat sekaligus, bukan per baris.
+        $produkJadiResults = ProdukJadiDetails::with('dataProduk', 'ProdukJadis.qcProdukJadi.produkJadi')
+            ->addSelect([
+                'kode_bahan_master' => ProdukJadi::select('kode_bahan')
+                    ->whereColumn('produk_jadi.nama_produk', 'produk_jadi_details.nama_produk')
+                    ->limit(1),
+            ])
             ->where('sisa', '>', 0)
             ->when($this->query, function ($query) {
                 $query->where('nama_produk', 'like', '%' . $this->query . '%')
@@ -181,8 +196,7 @@ class SearchBahanDanProduk extends Component
             ->get()
             ->map(function ($produkJadiDetail) {
 
-                $kodeBahan = ProdukJadi::where('nama_produk', $produkJadiDetail->nama_produk)
-                    ->value('kode_bahan');
+                $kodeBahan = $produkJadiDetail->kode_bahan_master;
 
                 return [
                     'type' => 'jadi',

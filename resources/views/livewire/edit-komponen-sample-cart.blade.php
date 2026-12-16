@@ -118,7 +118,7 @@
                         // Bahan batangan menyimpan angka lot dalam cm. Master bahannya
                         // diambil sekali di sini supaya kolom Details bisa menampilkan
                         // jumlah batangnya, bukan angka cm mentah.
-                        $bahanBarisLot = $bahanId ? App\Models\Bahan::find($bahanId) : null;
+                        $namaUnitBarisLot = $bahanId ? $this->namaUnitBahanById($bahanId) : null;
 
                         // Bahan batangan boleh diminta per batang atau per cm. Tanpa
                         // pilihan satuan, "2" akan terbaca 2 cm padahal maksudnya 2 batang.
@@ -176,7 +176,7 @@
                                             :unit-price="$d['unit_price'] ?? 0"
                                             :desimal-harga="2"
                                             :panjang-standar="$panjangStandarBaris ?? null"
-                                            :nama-unit="$bahanBarisLot?->dataUnit?->nama" />
+                                            :nama-unit="$namaUnitBarisLot" />
 
                                         @if($produksiStatus !== 'Selesai')
                                             <button wire:click="decreaseQuantityPerPrice('{{ $cartKey }}', {{ $d['unit_price'] }})" type="button" class="inline-flex items-center justify-center p-1 text-sm font-medium h-6 w-6 text-gray-500 bg-white border border-gray-300 rounded-full focus:outline-none hover:bg-gray-100 focus:ring-4 focus:ring-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:bg-gray-700 dark:hover:border-gray-600 dark:focus:ring-gray-700"><svg class="w-3 h-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 18 2">

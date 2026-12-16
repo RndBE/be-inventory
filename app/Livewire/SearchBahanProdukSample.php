@@ -117,7 +117,18 @@ class SearchBahanProdukSample extends Component
         });
 
         // Pencarian di tabel Bahan Setengah Jadi Details
+        // Kode dan gambar diambil dari master bahan yang namanya sama. Dulu
+        // itu dua query per baris; sekarang dua subquery di query yang sama,
+        // dengan kondisi yang persis sama (`nama_bahan = ...` limit 1).
         $bahanSetengahJadiResults = BahanSetengahjadiDetails::with('bahanSetengahjadi', 'dataBahan.dataUnit')
+            ->addSelect([
+                'kode_bahan_master' => Bahan::select('kode_bahan')
+                    ->whereColumn('bahan.nama_bahan', 'bahan_setengahjadi_details.nama_bahan')
+                    ->limit(1),
+                'gambar_bahan_master' => Bahan::select('gambar')
+                    ->whereColumn('bahan.nama_bahan', 'bahan_setengahjadi_details.nama_bahan')
+                    ->limit(1),
+            ])
             ->where('sisa', '>', 0)
             ->where(function ($query) {
                 $query->where('nama_bahan', 'like', '%' . $this->query . '%')
@@ -130,11 +141,9 @@ class SearchBahanProdukSample extends Component
             })
             ->get()
             ->map(function ($bahanSetengahJadiDetail) {
-                $kodeBahan = Bahan::where('nama_bahan', $bahanSetengahJadiDetail->nama_bahan)
-                    ->value('kode_bahan');
+                $kodeBahan = $bahanSetengahJadiDetail->kode_bahan_master;
+                $gambarBahan = $bahanSetengahJadiDetail->gambar_bahan_master;
 
-                $gambarBahan = Bahan::where('nama_bahan', $bahanSetengahJadiDetail->nama_bahan)
-                    ->value('gambar');
                 return [
                     'type' => 'setengahjadi',
                     'id' => $bahanSetengahJadiDetail->id,

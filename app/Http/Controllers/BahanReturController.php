@@ -26,6 +26,8 @@ use App\Models\BahanSetengahjadiDetails;
 use App\Models\ProdukJadiDetails;
 use App\Models\ProdukJadis;
 use App\Models\ProduksiProdukJadiDetails;
+use App\Support\FinanceApprover;
+use App\Support\PurchasingApprover;
 
 class BahanReturController extends Controller
 {
@@ -96,7 +98,9 @@ class BahanReturController extends Controller
                 }
             }
 
-            $purchasingUser = $this->resolvePurchasingUser($bahanRetur->tgl_pengajuan ?? null);
+            // Orang yang benar-benar menekan approve/tolak; data lama yang belum
+            // tercatat tetap memakai Purchasing yang ditunjuk menurut tanggal.
+            $purchasingUser = PurchasingApprover::forRecord($bahanRetur);
 
             $hardwareManager = cache()->remember('hardware_manager', 60, function () {
                 return User::where('job_level', 2)
@@ -110,7 +114,7 @@ class BahanReturController extends Controller
             $tandaTanganManager = PdfSignatureHelper::normalize($pengajuUser?->atasanLevel2?->tanda_tangan);
             $namaManager = $hardwareManager->name ?? null;
 
-            $financeUser = $this->resolveFinanceUser($bahanRetur->tgl_pengajuan ?? null);
+            $financeUser = FinanceApprover::forSubmissionDate($bahanRetur->tgl_pengajuan ?? null);
             $tandaTanganFinance = $financeUser->tanda_tangan ?? null;
 
             $adminManagerceUser = cache()->remember('admin_manager_user', 60, function () {
@@ -619,6 +623,7 @@ class BahanReturController extends Controller
             }
 
             $bahanRetur->status = $validated['status'];
+            PurchasingApprover::stamp($bahanRetur, $bahanRetur->status, auth()->user());
             $bahanRetur->tgl_diterima = $validated['status'] === 'Disetujui'
                 ? now()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s')
                 : null;
@@ -639,36 +644,16 @@ class BahanReturController extends Controller
     /**
      * Remove the specified resource from storage.
      */
+    /**
+     * Penerima notifikasi "mohon approve" Purchasing: yang sedang ditunjuk
+     * sekarang (config/purchasing.php), bukan yang ditunjuk pada tanggal
+     * pengajuan. Parameter dipertahankan supaya pemanggil tidak berubah.
+     */
     private function resolvePurchasingUser($tglPengajuan = null)
     {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('purchasing_user_lina', 60, function () {
-                return User::where('name', 'LINA WIDIASTUTI')->first();
-            });
-        }
-
-        return cache()->remember('purchasing_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('job_level', 3)
-                ->whereHas('dataJobPosition', function ($query) {
-                    $query->where('nama', 'Purchasing');
-                })->first();
-        });
+        return PurchasingApprover::current();
     }
 
-    private function resolveFinanceUser($tglPengajuan = null)
-    {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('finance_user_maritza', 60, function () {
-                return User::where('name', 'MARITZA ISYAURA PUTRI RIZMA')->first();
-            });
-        }
-
-        return cache()->remember('finance_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('name', 'LINA WIDIASTUTI')->first();
-        });
-    }
 
     public function destroy(string $id)
     {

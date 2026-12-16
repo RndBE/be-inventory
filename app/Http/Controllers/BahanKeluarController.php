@@ -37,6 +37,8 @@ use App\Models\ProduksiProdukJadiDetails;
 use Illuminate\Support\Facades\Validator;
 use App\Exports\BahanKeluarExport;
 use Maatwebsite\Excel\Facades\Excel;
+use App\Support\FinanceApprover;
+use App\Support\PurchasingApprover;
 
 class BahanKeluarController extends Controller
 {
@@ -196,7 +198,9 @@ public function downloadPdf(int $id)
         $managerName = $bahanKeluar->dataUser->atasanLevel2 ? $bahanKeluar->dataUser->atasanLevel2->name : null;
         $approvalAwalRole = $bahanKeluar->approvalAwalRole();
 
-        $purchasingUser = $this->resolvePurchasingUser($bahanKeluar->tgl_pengajuan ?? null);
+        // Orang yang benar-benar menekan approve/tolak; data lama yang belum
+        // tercatat tetap memakai Purchasing yang ditunjuk menurut tanggal.
+        $purchasingUser = PurchasingApprover::forRecord($bahanKeluar);
 
         $hardwareManager = cache()->remember('hardware_manager', 60, function () {
             return User::where('job_level', 2)
@@ -208,7 +212,7 @@ public function downloadPdf(int $id)
         $tandaTanganPurchasing = $purchasingUser->tanda_tangan ?? null;
         $namaManager           = $hardwareManager->name ?? null;
 
-        $financeUser = $this->resolveFinanceUser($bahanKeluar->tgl_pengajuan ?? null);
+        $financeUser = FinanceApprover::forSubmissionDate($bahanKeluar->tgl_pengajuan ?? null);
         $tandaTanganFinance = $financeUser->tanda_tangan ?? null;
 
         $adminManagerceUser = cache()->remember('admin_manager_user', 60, function () {
@@ -417,6 +421,7 @@ public function downloadPdf(int $id)
             // Jika id ditemukan maka simpan status dan tgl_keluar di tabel bahan_keluars
             $bahanKeluar->status = 'Disetujui';
             $bahanKeluar->tgl_keluar = now()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s');
+            PurchasingApprover::stamp($bahanKeluar, $bahanKeluar->status, auth()->user());
             $this->saveApprovalKendala((int) $id, 'Purchasing', $bahanKeluar->status, $request);
             $bahanKeluar->save();
             // Ambil data bahan_keluar_details
@@ -1354,6 +1359,7 @@ public function downloadPdf(int $id)
             // Ubah status jadi Ditolak
             $bahanKeluar->status = 'Ditolak';
             $bahanKeluar->status_pengambilan = 'Ditolak';
+            PurchasingApprover::stamp($bahanKeluar, $bahanKeluar->status, auth()->user());
             $kendalaMessage = $this->saveApprovalKendala($id, 'Purchasing', $bahanKeluar->status, $request);
             $bahanKeluar->save();
 
@@ -1415,36 +1421,16 @@ public function downloadPdf(int $id)
         }
     }
 
+    /**
+     * Penerima notifikasi "mohon approve" Purchasing: yang sedang ditunjuk
+     * sekarang (config/purchasing.php), bukan yang ditunjuk pada tanggal
+     * pengajuan. Parameter dipertahankan supaya pemanggil tidak berubah.
+     */
     private function resolvePurchasingUser($tglPengajuan = null)
     {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('purchasing_user_lina', 60, function () {
-                return User::where('name', 'LINA WIDIASTUTI')->first();
-            });
-        }
-
-        return cache()->remember('purchasing_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('job_level', 3)
-                ->whereHas('dataJobPosition', function ($query) {
-                    $query->where('nama', 'Purchasing');
-                })->first();
-        });
+        return PurchasingApprover::current();
     }
 
-    private function resolveFinanceUser($tglPengajuan = null)
-    {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('finance_user_maritza', 60, function () {
-                return User::where('name', 'MARITZA ISYAURA PUTRI RIZMA')->first();
-            });
-        }
-
-        return cache()->remember('finance_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('name', 'LINA WIDIASTUTI')->first();
-        });
-    }
 
     public function destroy(string $id)
     {

@@ -36,6 +36,8 @@ use App\Models\PengambilanBahanDetails;
 use Illuminate\Support\Facades\Storage;
 use App\Models\BahanSetengahjadiDetails;
 use Illuminate\Support\Facades\Validator;
+use App\Support\FinanceApprover;
+use App\Support\PurchasingApprover;
 
 class PengajuanPembelianController extends Controller
 {
@@ -129,7 +131,7 @@ class PengajuanPembelianController extends Controller
                 $leaderName = $pembelianBahan->dataUser->name;
             }
 
-            $purchasingUser = $this->resolvePurchasingUser($pembelianBahan->tgl_pengajuan ?? null);
+            $purchasingUser = PurchasingApprover::forRecord($pembelianBahan);
 
             $pengisiHargaUser = cache()->remember('pengisi_harga_user_' . $pembelianBahan->pengisi_harga, 60, function () use ($pembelianBahan) {
                 return User::where('name', $pembelianBahan->pengisi_harga)->first();
@@ -147,7 +149,7 @@ class PengajuanPembelianController extends Controller
 
             $tandaTanganGeneral = $generalUser->tanda_tangan ?? null;
 
-            $financeUser = $this->resolveFinanceUser($pembelianBahan->tgl_pengajuan ?? null);
+            $financeUser = FinanceApprover::forRecord($pembelianBahan);
             $tandaTanganFinance = $financeUser->tanda_tangan ?? null;
 
             $adminManagerceUser = cache()->remember('admin_manager_user', 60, function () {
@@ -290,7 +292,7 @@ class PengajuanPembelianController extends Controller
                 $leaderName = $pembelianBahan->dataUser->name;
             }
 
-            $purchasingUser = $this->resolvePurchasingUser($pembelianBahan->tgl_pengajuan ?? null);
+            $purchasingUser = PurchasingApprover::forRecord($pembelianBahan);
 
             // Pejabat yang dibekukan di record menang; resolver tanggal hanya
             // untuk baris lama dan pengajuan yang belum sampai tahap GA.
@@ -302,7 +304,7 @@ class PengajuanPembelianController extends Controller
 
             $tandaTanganGeneral = $generalUser->tanda_tangan ?? null;
 
-            $financeUser = $this->resolveFinanceUser($pembelianBahan->tgl_pengajuan ?? null);
+            $financeUser = FinanceApprover::forRecord($pembelianBahan);
             $tandaTanganFinance = $financeUser->tanda_tangan ?? null;
 
             $adminManagerceUser = cache()->remember('admin_manager_user', 60, function () {
@@ -896,36 +898,16 @@ class PengajuanPembelianController extends Controller
         return is_numeric($normalized) ? (float) $normalized : 0;
     }
 
+    /**
+     * Penerima notifikasi "mohon approve" Purchasing: yang sedang ditunjuk
+     * sekarang (config/purchasing.php), bukan yang ditunjuk pada tanggal
+     * pengajuan. Parameter dipertahankan supaya pemanggil tidak berubah.
+     */
     private function resolvePurchasingUser($tglPengajuan = null)
     {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('purchasing_user_lina', 60, function () {
-                return User::where('name', 'LINA WIDIASTUTI')->first();
-            });
-        }
-
-        return cache()->remember('purchasing_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('job_level', 3)
-                ->whereHas('dataJobPosition', function ($query) {
-                    $query->where('nama', 'Purchasing');
-                })->first();
-        });
+        return PurchasingApprover::current();
     }
 
-    private function resolveFinanceUser($tglPengajuan = null)
-    {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('finance_user_maritza', 60, function () {
-                return User::where('name', 'MARITZA ISYAURA PUTRI RIZMA')->first();
-            });
-        }
-
-        return cache()->remember('finance_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('name', 'LINA WIDIASTUTI')->first();
-        });
-    }
 
     /**
      * General Affair yang nama & tanda tangannya dicetak di PDF.

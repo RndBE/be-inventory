@@ -36,6 +36,8 @@ use App\Models\PengambilanBahanDetails;
 use Illuminate\Support\Facades\Storage;
 use App\Models\BahanSetengahjadiDetails;
 use Illuminate\Support\Facades\Validator;
+use App\Support\FinanceApprover;
+use App\Support\PurchasingApprover;
 
 class PembelianBahanController extends Controller
 {
@@ -158,7 +160,7 @@ class PembelianBahanController extends Controller
                 $leaderName = $pembelianBahan->dataUser->name;
             }
 
-            $purchasingUser = $this->resolvePurchasingUser($pembelianBahan->tgl_pengajuan ?? null);
+            $purchasingUser = PurchasingApprover::forRecord($pembelianBahan);
 
             $pengisiHargaUser = cache()->remember('pengisi_harga_user_' . $pembelianBahan->pengisi_harga, 60, function () use ($pembelianBahan) {
                 return User::where('name', $pembelianBahan->pengisi_harga)->first();
@@ -177,7 +179,7 @@ class PembelianBahanController extends Controller
 
             $tandaTanganGeneral = $generalUser->tanda_tangan ?? null;
 
-            $financeUser = $this->resolveFinanceUser($pembelianBahan->tgl_pengajuan ?? null);
+            $financeUser = FinanceApprover::forRecord($pembelianBahan);
             $tandaTanganFinance = $financeUser->tanda_tangan ?? null;
 
             $adminManagerceUser = cache()->remember('admin_manager_user', 60, function () {
@@ -319,7 +321,7 @@ class PembelianBahanController extends Controller
                 $leaderName = $pembelianBahan->dataUser->name;
             }
 
-            $purchasingUser = $this->resolvePurchasingUser($pembelianBahan->tgl_pengajuan ?? null);
+            $purchasingUser = PurchasingApprover::forRecord($pembelianBahan);
 
             // Pejabat yang dibekukan di record menang; resolver tanggal hanya
             // untuk baris lama dan pengajuan yang belum sampai tahap GA.
@@ -330,7 +332,7 @@ class PembelianBahanController extends Controller
 
             $tandaTanganGeneral = $generalUser->tanda_tangan ?? null;
 
-            $financeUser = $this->resolveFinanceUser($pembelianBahan->tgl_pengajuan ?? null);
+            $financeUser = FinanceApprover::forRecord($pembelianBahan);
             $tandaTanganFinance = $financeUser->tanda_tangan ?? null;
 
             $adminManagerceUser = cache()->remember('admin_manager_user', 60, function () {
@@ -1081,6 +1083,7 @@ class PembelianBahanController extends Controller
 
             $data->status_purchasing = $validated['status_purchasing'];
             $data->tgl_approve_purchasing = $tgl_approve_purchasing;
+            PurchasingApprover::stamp($data, $data->status_purchasing, auth()->user());
             $kendalaMessage = $this->saveApprovalKendala($id, 'Purchasing', $data->status_purchasing, $request);
 
             $pengajuan = null;
@@ -1119,7 +1122,7 @@ class PembelianBahanController extends Controller
                 if ($data->dataUser->job_level == 4) {
                     if ($data->dataUser->atasan_level3_id === null && $data->dataUser->atasan_level2_id === null) {
                         // Job level 4 tanpa atasan level 3 dan 2, kirim notifikasi ke Finance
-                        $financeUser = $this->resolveFinanceUser($data->tgl_pengajuan ?? null);
+                        $financeUser = FinanceApprover::forRecord($data);
                         $recipientName = $financeUser;
                         if ($financeUser && $financeUser->telephone) {
                             $targetPhone = $financeUser->telephone;
@@ -1135,7 +1138,7 @@ class PembelianBahanController extends Controller
                         }
                     } elseif ($data->dataUser->atasan_level3_id && $data->dataUser->atasan_level2_id === null) {
                         // Job level 4 tanpa atasan level 3 dan 2, kirim notifikasi ke Finance
-                        $financeUser = $this->resolveFinanceUser($data->tgl_pengajuan ?? null);
+                        $financeUser = FinanceApprover::forRecord($data);
                         $recipientName = $financeUser;
                         if ($financeUser && $financeUser->telephone) {
                             $targetPhone = $financeUser->telephone;
@@ -1169,7 +1172,7 @@ class PembelianBahanController extends Controller
                 } elseif ($data->dataUser->job_level == 3) {
                     if ($data->dataUser->atasan_level3_id === null && $data->dataUser->atasan_level2_id === null) {
                         // Job level 4 tanpa atasan level 3 dan 2, kirim notifikasi ke Finance
-                        $financeUser = $this->resolveFinanceUser($data->tgl_pengajuan ?? null);
+                        $financeUser = FinanceApprover::forRecord($data);
                         $recipientName = $financeUser;
                         if ($financeUser && $financeUser->telephone) {
                             $targetPhone = $financeUser->telephone;
@@ -1185,7 +1188,7 @@ class PembelianBahanController extends Controller
                         }
                     } elseif ($data->dataUser->atasan_level3_id && $data->dataUser->atasan_level2_id === null) {
                         // Job level 4 tanpa atasan level 3 dan 2, kirim notifikasi ke Finance
-                        $financeUser = $this->resolveFinanceUser($data->tgl_pengajuan ?? null);
+                        $financeUser = FinanceApprover::forRecord($data);
                         $recipientName = $financeUser;
                         if ($financeUser && $financeUser->telephone) {
                             $targetPhone = $financeUser->telephone;
@@ -1237,7 +1240,7 @@ class PembelianBahanController extends Controller
                     } elseif ($managerUser) {
                         LogHelper::error('No valid phone number found for Manager notification.');
                     } else {
-                        $financeUser = $this->resolveFinanceUser($data->tgl_pengajuan ?? null);
+                        $financeUser = FinanceApprover::forRecord($data);
 
                         if ($financeUser && $financeUser->telephone) {
                             $recipientName = $financeUser->name;
@@ -1340,7 +1343,7 @@ class PembelianBahanController extends Controller
             $data->save();
 
             if ($data->status_manager === 'Disetujui') {
-                $financeUser = $this->resolveFinanceUser($data->tgl_pengajuan ?? null);
+                $financeUser = FinanceApprover::forRecord($data);
                 $recipientName = $financeUser->name ?? 'Finance';
                 if ($financeUser && $financeUser->telephone) {
                     $targetPhone = $financeUser->telephone;
@@ -1406,6 +1409,7 @@ class PembelianBahanController extends Controller
 
             $data->status_finance = $validated['status_finance'];
             $data->tgl_approve_finance = $tgl_approve_finance;
+            FinanceApprover::stamp($data, $data->status_finance, auth()->user());
             $kendalaMessage = $this->saveApprovalKendala($id, 'Finance', $data->status_finance, $request);
 
             $pengajuan = null;
@@ -1812,36 +1816,16 @@ class PembelianBahanController extends Controller
         return $note ? "\nKendala: {$note->kendala}" : '';
     }
 
+    /**
+     * Penerima notifikasi "mohon approve" Purchasing: yang sedang ditunjuk
+     * sekarang (config/purchasing.php), bukan yang ditunjuk pada tanggal
+     * pengajuan. Parameter dipertahankan supaya pemanggil tidak berubah.
+     */
     private function resolvePurchasingUser($tglPengajuan = null)
     {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('purchasing_user_lina', 60, function () {
-                return User::where('name', 'LINA WIDIASTUTI')->first();
-            });
-        }
-
-        return cache()->remember('purchasing_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('job_level', 3)
-                ->whereHas('dataJobPosition', function ($query) {
-                    $query->where('nama', 'Purchasing');
-                })->first();
-        });
+        return PurchasingApprover::current();
     }
 
-    private function resolveFinanceUser($tglPengajuan = null)
-    {
-        if ($tglPengajuan && strtotime((string) $tglPengajuan) >= strtotime('2026-07-31 00:00:00')) {
-            return cache()->remember('finance_user_maritza', 60, function () {
-                return User::where('name', 'MARITZA ISYAURA PUTRI RIZMA')->first();
-            });
-        }
-
-        return cache()->remember('finance_user_legacy', 60, function () {
-            // Format lama untuk data sebelum 2026-07-31 WIB.
-            return User::where('name', 'LINA WIDIASTUTI')->first();
-        });
-    }
 
     /**
      * General Affair yang nama & tanda tangannya dicetak di PDF.

@@ -33,7 +33,9 @@ class ProduksiProdukJadiTable extends Component
     public function render()
     {
 
-        $produksi_produkjadis = ProduksiProdukJadi::with(['produksiProdukJadiDetails', 'bahanKeluar', 'dataProdukJadi'])->orderBy('id', 'desc')
+        $produksi_produkjadis = ProduksiProdukJadi::with(['produksiProdukJadiDetails', 'bahanKeluar', 'dataProdukJadi'])
+        ->withCount('qcProdukJadiList')
+        ->orderBy('id', 'desc')
         ->where(function ($query) {
             $query->where('mulai_produksi', 'like', '%' . $this->search . '%')
                 ->orWhere('selesai_produksi', 'like', '%' . $this->search . '%')

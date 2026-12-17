@@ -28,7 +28,7 @@ class ProduksiProdukJadiController extends Controller
     public function __construct()
     {
         $this->middleware('permission:lihat-proses-produksi', ['only' => ['index', 'downloadPdf']]);
-        $this->middleware('permission:selesai-proses-produksi', ['only' => ['updateStatus']]);
+        $this->middleware('permission:selesai-proses-produksi', ['only' => ['updateStatus', 'keluarkanSebagian']]);
         $this->middleware('permission:tambah-proses-produksi', ['only' => ['create','store']]);
         $this->middleware('permission:edit-proses-produksi', ['only' => ['update','edit']]);
         $this->middleware('permission:hapus-proses-produksi', ['only' => ['destroy']]);
@@ -618,10 +618,46 @@ class ProduksiProdukJadiController extends Controller
             $produksiProdukjadi->selesai_produksi = now()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s');
             $produksiProdukjadi->save();
             LogHelper::success('Berhasil menyelesaikan produksi!');
-            return redirect()->back()->with('error', 'Produksi tidak bisa diupdate ke selesai.');
+            // Dulu pesan sukses ini tertulis sebagai 'error' ("Produksi tidak bisa
+            // diupdate ke selesai."), padahal statusnya sudah tersimpan Selesai.
+            return redirect()->back()->with('success', 'Berhasil menyelesaikan produksi produk jadi!');
         }catch(Throwable $e){
             LogHelper::error($e->getMessage());
             return view('pages.utility.404');
+        }
+    }
+
+    /**
+     * Buka produksi yang masih berjalan agar unit yang sudah jadi bisa
+     * dikeluarkan ke QC Produk Jadi secara bertahap, sama seperti Produksi
+     * Produk Setengah Jadi. Status kembali ke "Selesai" otomatis begitu semua
+     * unit sudah masuk QC (lihat QcProdukJadiWizard::simpanQcProduk).
+     */
+    public function keluarkanSebagian($id)
+    {
+        try {
+            $produksi = ProduksiProdukJadi::findOrFail($id);
+
+            if ($produksi->status === 'Selesai') {
+                return redirect()->back()->with('error', 'Produksi sudah selesai, tidak perlu dikeluarkan sebagian.');
+            }
+
+            if ($produksi->status !== 'Dalam Proses') {
+                return redirect()->back()->with('error', 'Hanya produksi yang sedang Dalam Proses yang bisa dikeluarkan sebagian.');
+            }
+
+            if (empty($produksi->kode_produksi)) {
+                return redirect()->back()->with('error', 'Kode produksi belum ada. Lengkapi produksi terlebih dahulu.');
+            }
+
+            $produksi->status = 'Sebagian';
+            $produksi->save();
+
+            LogHelper::success('Produksi produk jadi dibuka untuk pengeluaran bertahap (Sebagian)!');
+            return redirect()->back()->with('success', 'Produksi siap dikeluarkan sebagian. Silakan proses unit yang sudah jadi di QC Produk Jadi.');
+        } catch (Throwable $e) {
+            LogHelper::error($e->getMessage());
+            return redirect()->back()->with('error', 'Terjadi kesalahan: ' . $e->getMessage());
         }
     }
 

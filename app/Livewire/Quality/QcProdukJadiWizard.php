@@ -32,7 +32,10 @@ class QcProdukJadiWizard extends Component
 
     public function mount()
     {
-        $this->produksiProdukjadiList = ProduksiProdukJadi::where('status', 'Selesai')->get();
+        // Produksi yang sudah "Selesai" atau dibuka untuk pengeluaran bertahap
+        // ("Sebagian") boleh diproses di QC, sehingga unit yang sudah jadi bisa
+        // dikeluarkan duluan - sama seperti QC Produk Setengah Jadi.
+        $this->produksiProdukjadiList = ProduksiProdukJadi::whereIn('status', ['Sebagian', 'Selesai'])->get();
     }
 
     public function getFilteredProduksiJadiListProperty()
@@ -136,7 +139,24 @@ class QcProdukJadiWizard extends Component
                 return;
             }
 
+            // Unit yang sudah pernah di-QC tidak boleh masuk dua kali. Di layar
+            // kotaknya sudah dikunci, tetapi dengan pengeluaran bertahap halaman
+            // QC bisa dibuka dua orang sekaligus untuk produksi yang sama.
+            $sudahQc = QcProdukJadiList::where('produksi_produk_jadi_id', $produksi->id)
+                ->pluck('kode_list')
+                ->all();
+
             foreach ($produkDipilih as $index => $produk) {
+                $kodeListUnit = $produk['kode_produksi'] . '-' . $produk['nomor'];
+                if (in_array($kodeListUnit, $sudahQc, true)) {
+                    DB::rollBack();
+                    $this->dispatch('swal:error', [
+                        'title' => 'Error',
+                        'text'  => "Unit {$kodeListUnit} sudah pernah masuk QC. Muat ulang halaman lalu pilih unit lain.",
+                    ]);
+                    return;
+                }
+
                 if (empty($produk['id_logger'])) {
                     DB::rollBack();
                     $this->addError("selectedProdukJadiList.$index.id_logger", "Kode List tidak boleh kosong.");
@@ -161,6 +181,19 @@ class QcProdukJadiWizard extends Component
 
                     'id_logger'=> $produk['id_logger'],
                 ]);
+            }
+
+            // Perbarui status produksi sesuai progres pengeluaran ke QC.
+            // Semua unit sudah masuk QC -> "Selesai". Sebagian -> tetap "Sebagian".
+            // Produksi yang sudah ditandai "Selesai" manual tidak diturunkan.
+            if ($produksi->status === 'Sebagian') {
+                $totalDikeluarkan = QcProdukJadiList::where('produksi_produk_jadi_id', $produksi->id)->count();
+                if ($totalDikeluarkan >= $produksi->jml_produksi) {
+                    $produksi->update([
+                        'status' => 'Selesai',
+                        'selesai_produksi' => $produksi->selesai_produksi ?? now('Asia/Jakarta'),
+                    ]);
+                }
             }
 
             DB::commit();

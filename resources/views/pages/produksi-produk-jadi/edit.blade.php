@@ -15,8 +15,8 @@
                                 <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m7 9 4-4-4-4M1 9l4-4-4-4"/>
                             </svg>
                         </li>
-                        <li class="flex items-center {{ $produksiProdukJadis->status === 'Dalam Proses' ? 'text-blue-600 dark:text-blue-500' : '' }}">
-                            <span class="flex items-center justify-center w-4 h-4 me-2 text-xs border {{ $produksiProdukJadis->status === 'Dalam Proses' ? 'border-blue-600 dark:border-blue-500' : 'border-gray-500 dark:border-gray-400' }} rounded-full shrink-0">
+                        <li class="flex items-center {{ in_array($produksiProdukJadis->status, ['Dalam Proses', 'Sebagian']) ? 'text-blue-600 dark:text-blue-500' : '' }}">
+                            <span class="flex items-center justify-center w-4 h-4 me-2 text-xs border {{ in_array($produksiProdukJadis->status, ['Dalam Proses', 'Sebagian']) ? 'border-blue-600 dark:border-blue-500' : 'border-gray-500 dark:border-gray-400' }} rounded-full shrink-0">
                                 2
                             </span>
                             <span class="text-xs">Dalam Proses</span>
@@ -41,6 +41,13 @@
                 @if($produksiProdukJadis->status !== 'Selesai')
                     <a href="{{ route('produksi-produk-jadi.index') }}" type="button" class="rounded-md bg-red-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-red-500" >Kembali</a>
                     <button id="saveButton" type="button" class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500">Simpan</button>
+                    @can('selesai-proses-produksi')
+                        @if($produksiProdukJadis->status === 'Dalam Proses' && $produksiProdukJadis->kode_produksi)
+                            <button data-modal-target="keluarkan-sebagian-modal" data-modal-toggle="keluarkan-sebagian-modal" class="rounded-md bg-amber-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-amber-500" type="button">
+                                Keluarkan Sebagian
+                            </button>
+                        @endif
+                    @endcan
                     {{-- @can('selesai-projek') --}}
                         @if($isComplete)
                             <button data-modal-target="selesai-modal" data-modal-toggle="selesai-modal" class="rounded-md bg-green-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-green-500" type="button">
@@ -176,6 +183,9 @@
         </div>
     </div>
     @include('pages.produksi-produk-jadi.selesai')
+    @if($produksiProdukJadis->status === 'Dalam Proses' && $produksiProdukJadis->kode_produksi)
+        @include('pages.produksi-produk-jadi.keluarkan-sebagian-modal')
+    @endif
     <script>
         document.getElementById('saveButton').addEventListener('click', function() {
             document.getElementById('produksiForm').submit();

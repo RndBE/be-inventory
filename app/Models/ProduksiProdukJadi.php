@@ -27,6 +27,12 @@ class ProduksiProdukJadi extends Model
         return $this->belongsTo(ProdukSample::class, 'produk_sample_id');
     }
 
+    /** Unit produksi ini yang sudah dikeluarkan ke QC Produk Jadi. */
+    public function qcProdukJadiList()
+    {
+        return $this->hasMany(QcProdukJadiList::class, 'produksi_produk_jadi_id', 'id');
+    }
+
     public function produksiProdukJadiDetails()
     {
         return $this->hasMany(ProduksiProdukJadiDetails::class, 'produksi_produk_jadi_id', 'id');

@@ -229,6 +229,7 @@ Route::middleware(['auth:sanctum', 'verified', 'isAdmin'])->group(function () {
 
     Route::resource('produksi-produk-jadi', ProduksiProdukJadiController::class);
     Route::put('produksi-produk-jadi/{produksi}/selesai', [ProduksiProdukJadiController::class, 'updateStatus'])->name('produksi-produk-jadi.updateStatus');
+    Route::put('produksi-produk-jadi/{produksi}/keluarkan-sebagian', [ProduksiProdukJadiController::class, 'keluarkanSebagian'])->name('produksi-produk-jadi.keluarkanSebagian');
     Route::get('produksi-produk-jadi/{produksi}/info', [ProduksiProdukJadiController::class, 'info'])->name('produksi-produk-jadi.info');
     Route::get('produksi-produk-jadi/{produksi}/pdf', [ProduksiProdukJadiController::class, 'downloadPdf'])->name('produksi-produk-jadi.downloadPdf');
 

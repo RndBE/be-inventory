@@ -104,7 +104,16 @@
                                 <div class="text-xs text-gray-500">{{ $produksi->keterangan }}</div>
                             </td>
                             {{-- <td class="px-6 py-3">{{ $produksi->produksiDetails->sum('qty') }}</td> --}}
-                            <td class="px-6 py-3">{{ $produksi->status }}</td>
+                            <td class="px-6 py-3">
+                                @if($produksi->status === 'Sebagian')
+                                    <span class="text-xs font-medium px-2.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-400 dark:bg-gray-700 dark:text-amber-400">Sebagian</span>
+                                @else
+                                    {{ $produksi->status }}
+                                @endif
+                                @if(in_array($produksi->status, ['Sebagian', 'Selesai']) && $produksi->qc_produk_jadi_list_count > 0)
+                                    <div class="text-xs text-gray-500 mt-1">{{ $produksi->qc_produk_jadi_list_count }}/{{ $produksi->jml_produksi }} dikeluarkan ke QC</div>
+                                @endif
+                            </td>
                             {{-- <td class="px-6 py-3">Rp {{ number_format($produksi->produksiDetails->sum('sub_total'), 2, ',', '.') }}</td> --}}
                             <td class="px-6 py-4">
                                 <div class="row flex space-x-2">

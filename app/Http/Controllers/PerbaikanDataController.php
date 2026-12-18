@@ -400,6 +400,10 @@ class PerbaikanDataController extends Controller
 
             if ($tambahBahan) {
                 $nilaiBaru = $layanan->periksaTambahBahan($modul, $modulId, $field, $nilaiBaru);
+            } elseif (($definisi['tipe'] ?? null) === 'decimal') {
+                // Disimpan dalam bentuk baku ("207.24"), supaya yang dibaca
+                // approver dan yang dicatat ke audit sama persis.
+                $nilaiBaru = $layanan->angkaDariForm($nilaiBaru, $definisi['label'] ?? $field);
             }
 
             // Dua baris atas kolom yang sama akan saling menimpa saat dicatat,

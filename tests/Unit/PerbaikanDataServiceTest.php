@@ -458,6 +458,42 @@ class PerbaikanDataServiceTest extends TestCase
     }
 
     #[Test]
+    public function desimal_dengan_koma_tidak_terpotong(): void
+    {
+        // PD-20261217151725-LJGE: "207,24" pernah tercatat 207.
+        $this->assertSame('207.24', $this->normalkan('207,24', 'decimal'));
+        $this->assertSame('132.1321', $this->normalkan('132,1321', 'decimal'));
+        $this->assertSame('86486.49', $this->normalkan('86.486,49', 'decimal'));
+        $this->assertSame('1109909.64', $this->normalkan('1.109.909,64', 'decimal'));
+        $this->assertSame('4954954.95', $this->normalkan('Rp 4.954.954,95', 'decimal'));
+        $this->assertSame('54054', $this->normalkan('54054,00', 'decimal'));
+        $this->assertSame('1109909', $this->normalkan('1.109.909', 'decimal'));
+        $this->assertSame('146.6667', $this->normalkan('146.6667', 'decimal'));
+        $this->assertSame('-12.5', $this->normalkan('-12,5', 'decimal'));
+    }
+
+    #[Test]
+    public function desimal_bukan_angka_ditolak(): void
+    {
+        $this->expectException(PerbaikanDataDitolak::class);
+        $this->normalkan('dua ratus', 'decimal');
+    }
+
+    #[Test]
+    public function angka_form_yang_ambigu_ditolak(): void
+    {
+        $layanan = new PerbaikanDataService();
+        $this->assertSame('207.24', $layanan->angkaDariForm('207,24', 'Harga'));
+        $this->assertSame('1500', $layanan->angkaDariForm('1500', 'Harga'));
+        $this->assertSame('1.5', $layanan->angkaDariForm('1.5', 'Harga'));
+        $this->assertSame('1500', $layanan->angkaDariForm('1.500,00', 'Harga'));
+        $this->assertNull($layanan->angkaDariForm('  ', 'Harga'));
+
+        $this->expectException(PerbaikanDataDitolak::class);
+        $layanan->angkaDariForm('1.500', 'Harga');
+    }
+
+    #[Test]
     public function tanggal_diseragamkan_bentuknya(): void
     {
         $this->assertSame(

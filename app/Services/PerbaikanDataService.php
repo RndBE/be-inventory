@@ -999,9 +999,73 @@ class PerbaikanDataService
         }
 
         return match ($tipe) {
-            'decimal' => rtrim(rtrim(number_format((float) $nilai, 4, '.', ''), '0'), '.'),
+            'decimal' => rtrim(rtrim(number_format($this->bacaAngka($nilai), 4, '.', ''), '0'), '.'),
             'datetime' => Carbon::parse($nilai)->format('Y-m-d H:i:s'),
             default => trim((string) $nilai),
         };
+    }
+
+    /**
+     * Baca angka dari database maupun ketikan orang.
+     *
+     * `(float) "207,24"` di PHP berhenti di koma dan menghasilkan 207. Itu yang
+     * terjadi pada tiket PD-20261217151725-LJGE: 52 baris audit tercatat tanpa
+     * desimalnya. Ketikan dengan koma dibaca sebagai format Indonesia (titik =
+     * ribuan, koma = desimal). Tanpa koma, satu titik adalah desimal, karena
+     * begitulah bentuk dari database dan dari normalkan sendiri ("146.6667").
+     * Lebih dari satu titik pasti pemisah ribuan ("1.109.909").
+     *
+     * @throws PerbaikanDataDitolak kalau bukan angka
+     */
+    private function bacaAngka($nilai): float
+    {
+        if (is_int($nilai) || is_float($nilai)) {
+            return (float) $nilai;
+        }
+
+        $teks = preg_replace('/^rp\.?/i', '', str_replace([' ', "\u{00A0}"], '', trim((string) $nilai)));
+
+        if (str_contains($teks, ',')) {
+            $teks = str_replace(',', '.', str_replace('.', '', $teks));
+        } elseif (substr_count($teks, '.') > 1) {
+            $teks = str_replace('.', '', $teks);
+        }
+
+        if (! is_numeric($teks)) {
+            throw new PerbaikanDataDitolak("Nilai \"{$nilai}\" bukan angka.");
+        }
+
+        return (float) $teks;
+    }
+
+    /**
+     * Periksa angka baru yang diketik di form pengajuan dan simpan bentuk bakunya.
+     *
+     * "1.500" bisa berarti seribu lima ratus (ribuan) atau satu koma lima
+     * (desimal). Daripada menebak dan mencatat harga yang salah seribu kali
+     * lipat, pengaju diminta menuliskannya tanpa ragu.
+     *
+     * @throws PerbaikanDataDitolak
+     */
+    public function angkaDariForm($nilai, string $label): ?string
+    {
+        if ($nilai === null || trim((string) $nilai) === '') {
+            return null;
+        }
+
+        $teks = trim((string) $nilai);
+
+        if (! str_contains($teks, ',') && preg_match('/^-?(rp\.?\s*)?\d{1,3}\.\d{3}$/i', $teks)) {
+            throw new PerbaikanDataDitolak(
+                "Nilai baru {$label} \"{$teks}\" ambigu: titiknya bisa pemisah ribuan atau desimal. "
+                . 'Tulis tanpa titik ribuan (mis. 1500) atau pakai koma untuk desimal (mis. 1,5).'
+            );
+        }
+
+        try {
+            return $this->normalkan($teks, 'decimal');
+        } catch (PerbaikanDataDitolak) {
+            throw new PerbaikanDataDitolak("Nilai baru {$label} \"{$teks}\" bukan angka.");
+        }
     }
 }

@@ -106,6 +106,9 @@ use App\Models\StockOpname;
  *   sehingga `label_relasi` kosong, dan semua unit dalam satu transaksi jadi
  *   tampak kembar. Kalau diisi true, kode unitnya dicari lewat `jalur_unit`
  *   di bawah dan dipakai sebagai tambahan label. Nama bahan tetap didahulukan.
+ * - `turunan`     kolom yang nilainya hasil kali dua kolom lain. Dipakai impor
+ *   Excel saja: harga atau jumlah yang diubah ikut mengusulkan sub total baru,
+ *   dan usulannya tampil di pratinjau untuk diperiksa.
  * - `lengkapi`    setel false kalau modulnya sengaja menunjuk tabel yang sama
  *   dengan modul lain hanya untuk mengelompokkan kolom (mis. biaya impor
  *   diajukan lawan dibayarkan). Tanpa itu tiap kolom tabel tersebut muncul
@@ -176,6 +179,7 @@ return [
                 'sisa' => ['label' => 'Sisa', 'tipe' => 'decimal'],
                 'sub_total' => ['label' => 'Sub Total', 'tipe' => 'decimal'],
             ],
+            'turunan' => ['sub_total' => ['qty', 'unit_price']],
         ],
 
         // ================= Transaksi lain =================

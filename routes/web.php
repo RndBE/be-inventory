@@ -320,6 +320,10 @@ Route::middleware(['auth:sanctum', 'verified', 'isAdmin'])->group(function () {
         ->name('perbaikan-data.opsi-record');
     Route::get('/perbaikan-data/opsi-bahan', [PerbaikanDataController::class, 'opsiBahan'])
         ->name('perbaikan-data.opsi-bahan');
+    Route::get('/perbaikan-data/template-impor', [PerbaikanDataController::class, 'templateImpor'])
+        ->name('perbaikan-data.template-impor');
+    Route::post('/perbaikan-data/pratinjau-impor', [PerbaikanDataController::class, 'pratinjauImpor'])
+        ->name('perbaikan-data.pratinjau-impor');
     Route::resource('perbaikan-data', PerbaikanDataController::class);
     Route::put('/perbaikan-data/updateApproval/{id}', [PerbaikanDataController::class, 'updateApproval'])->name('perbaikan-data.updateApproval');
     Route::post('/perbaikan-data/{id}/eksekusi', [PerbaikanDataController::class, 'eksekusi'])

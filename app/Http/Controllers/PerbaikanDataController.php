@@ -13,12 +13,14 @@ use App\Models\ApprovalKendala;
 use App\Models\AuditPerubahanData;
 use App\Models\PerbaikanData;
 use App\Models\PerbaikanDataTarget;
+use App\Services\ImporPerbaikanData;
 use App\Services\PerbaikanDataService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use App\Models\LampiranPerbaikanData;
 use App\Jobs\SendWhatsAppNotification;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PerbaikanDataController extends Controller
 {
@@ -29,7 +31,7 @@ class PerbaikanDataController extends Controller
         // transaksi sekarang dipakai form edit juga, dan pemegang
         // `edit-perbaikan-data` yang tidak memegang `tambah-` akan melihat
         // dropdown yang selalu menjawab 403 tanpa keterangan apa pun.
-        $this->middleware('permission:tambah-perbaikan-data|edit-perbaikan-data', ['only' => ['opsiRecord', 'opsiBahan']]);
+        $this->middleware('permission:tambah-perbaikan-data|edit-perbaikan-data', ['only' => ['opsiRecord', 'opsiBahan', 'templateImpor', 'pratinjauImpor']]);
         $this->middleware('permission:eksekusi-perbaikan-data', ['only' => ['eksekusi']]);
     }
 
@@ -80,6 +82,45 @@ class PerbaikanDataController extends Controller
         ]);
 
         return response()->json(['opsi' => $perbaikan->opsiBahan($validated['q'] ?? null)]);
+    }
+
+    /**
+     * Template Excel untuk impor baris perubahan.
+     *
+     * Dibuat saat diminta, bukan berkas tetap di public/: dropdown-nya mengikuti
+     * config/perbaikan_data.php, jadi kolom baru langsung ikut.
+     */
+    public function templateImpor(ImporPerbaikanData $impor)
+    {
+        $buku = $impor->template();
+
+        return response()->streamDownload(
+            fn () => (new Xlsx($buku))->save('php://output'),
+            'template-perbaikan-data.xlsx',
+            ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']
+        );
+    }
+
+    /**
+     * Periksa berkas impor dan kembalikan hasilnya untuk pratinjau.
+     *
+     * Tidak menyimpan apa pun. Baris yang siap dimasukkan browser ke daftar
+     * perubahan, lalu lewat store() / update() seperti baris yang diketik.
+     */
+    public function pratinjauImpor(Request $request, ImporPerbaikanData $impor)
+    {
+        $request->validate([
+            'berkas' => ['required', 'file', 'extensions:xlsx', 'max:2048'],
+        ], [
+            'berkas.extensions' => 'Berkasnya harus .xlsx.',
+            'berkas.max' => 'Berkasnya paling besar 2 MB.',
+        ]);
+
+        try {
+            return response()->json($impor->pratinjau($request->file('berkas')->getRealPath()));
+        } catch (PerbaikanDataDitolak $e) {
+            return response()->json(['pesan' => $e->getMessage()], 422);
+        }
     }
 
     /**
@@ -148,6 +189,8 @@ class PerbaikanDataController extends Controller
                 false
             );
 
+            $tipe = config("perbaikan_data.modul.{$baris->modul}.field.{$baris->field}.tipe");
+
             return [
                 'modul' => $baris->modul,
                 // Tabelnya ikut dikirim: form menyaring pilihan kolom per tabel,
@@ -157,7 +200,9 @@ class PerbaikanDataController extends Controller
                 'modul_id' => (string) $baris->modul_id,
                 'field' => $baris->field,
                 'nilai_lama' => $baris->nilai_lama,
-                'nilai_baru' => $baris->nilai_baru,
+                'nilai_baru' => $tipe === 'decimal'
+                    ? $perbaikan->angkaUntukForm($baris->nilai_baru)
+                    : $baris->nilai_baru,
                 'alasan' => $baris->alasan,
                 'label' => $kode ?: ('#' . $baris->modul_id),
             ];
@@ -224,7 +269,7 @@ class PerbaikanDataController extends Controller
     {
         // Validasi input
         $validated = $request->validate([
-            'jenis' => 'required|array',
+            'jenis' => ['required', 'array', $this->jenisMuat(...)],
             'jenis.*' => 'string',
             // Wajib, bukan nullable. Surat permohonan perubahan data yang
             // bertanda tangan adalah satu-satunya bagian pengajuan yang tidak
@@ -234,6 +279,9 @@ class PerbaikanDataController extends Controller
             // halaman daftar.
             'form_pengajuan' => 'required|file|mimes:pdf|max:5120', // maksimal 5 MB
             'lampiran.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx|max:5120',
+            // Berkas Excel yang barisnya diimpor, ikut disimpan sebagai lampiran.
+            'berkas_impor' => 'nullable|array|max:10',
+            'berkas_impor.*' => 'file|extensions:xlsx|max:2048',
             // Baris perubahan dikirim sebagai JSON dalam satu input tersembunyi,
             // mengikuti cara modul transaksi lain di aplikasi ini mengirim
             // keranjangnya. Boleh kosong: pengajuan deskriptif yang hanya
@@ -301,6 +349,8 @@ class PerbaikanDataController extends Controller
                 ]);
             }
 
+            $this->simpanBerkasImpor($request, $perbaikan);
+
             // Upload dan simpan semua lampiran (jika ada)
             if ($request->hasFile('lampiran')) {
                 foreach ($request->file('lampiran') as $file) {
@@ -344,6 +394,35 @@ class PerbaikanDataController extends Controller
     }
 
 
+
+    /**
+     * Semua jenis digabung ke satu kolom 255 karakter. Impor bisa mencentang
+     * banyak jenis sekaligus, dan tanpa ini yang tampil pesan SQL mentah.
+     */
+    private function jenisMuat(string $atribut, mixed $nilai, \Closure $gagal): void
+    {
+        if (is_array($nilai) && mb_strlen(implode(', ', array_filter($nilai, 'is_string'))) > 255) {
+            $gagal('Jenis pengajuannya terlalu banyak untuk satu tiket. Bagi menjadi beberapa pengajuan.');
+        }
+    }
+
+    /**
+     * Simpan berkas Excel sumber impor sebagai lampiran tiket.
+     *
+     * Supaya approver bisa membandingkan daftar di tiket dengan berkas asalnya.
+     */
+    private function simpanBerkasImpor(Request $request, PerbaikanData $perbaikan): void
+    {
+        foreach ($request->file('berkas_impor', []) as $i => $file) {
+            $nama = $perbaikan->kode_pengajuan . '_impor_' . now()->setTimezone('Asia/Jakarta')->format('YmdHis')
+                . '_' . ($i + 1) . '_' . Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)) . '.xlsx';
+
+            LampiranPerbaikanData::create([
+                'perbaikan_data_id' => $perbaikan->id,
+                'lampiran' => $file->storeAs('lampiran_perbaikan_data', $nama, 'public'),
+            ]);
+        }
+    }
 
     /**
      * Baca dan periksa baris perubahan dari input tersembunyi berbentuk JSON.
@@ -576,10 +655,13 @@ class PerbaikanDataController extends Controller
     {
         // Validasi input
         $validated = $request->validate([
-            'jenis' => 'required|array',
+            'jenis' => ['required', 'array', $this->jenisMuat(...)],
             'jenis.*' => 'string',
             'form_pengajuan' => 'nullable|file|mimes:pdf|max:5120', // maksimal 5 MB
             'lampiran.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf,doc,docx|max:5120',
+            // Berkas Excel yang barisnya diimpor, ikut disimpan sebagai lampiran.
+            'berkas_impor' => 'nullable|array|max:10',
+            'berkas_impor.*' => 'file|extensions:xlsx|max:2048',
             // Sama seperti store(): baris perubahan dikirim sebagai JSON dalam
             // satu input tersembunyi. Boleh kosong, dan kosong di sini berarti
             // "tidak ada baris perubahan" — bukan "jangan disentuh".
@@ -661,6 +743,8 @@ class PerbaikanDataController extends Controller
                     ]);
                 }
             }
+
+            $this->simpanBerkasImpor($request, $perbaikan);
 
             // === Upload Lampiran Baru (kalau ada) ===
             if ($request->hasFile('lampiran')) {

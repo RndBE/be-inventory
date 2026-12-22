@@ -291,6 +291,108 @@ class PerbaikanDataService
     }
 
     /**
+     * Nilai satu kolom pada record yang sudah dimuat, dalam bentuk baku.
+     *
+     * Sama dengan nilaiSekarang() tanpa query-nya: impor Excel memeriksa sampai
+     * seribu baris sekaligus dan recordnya sudah di tangan.
+     */
+    public function nilaiDariRecord(string $modul, Model $record, string $field): ?string
+    {
+        $definisi = $this->definisiField($modul, $field);
+
+        return $this->normalkan($this->nilaiMentah($record, $field, $definisi), $definisi['tipe']);
+    }
+
+    /**
+     * Semua record sebuah modul yang kode transaksinya ada di $kode, lengkap
+     * dengan penanda yang bisa dipakai menunjuk barisnya.
+     *
+     * Dipakai impor Excel, jadi pencocokannya harus persis, bukan LIKE seperti
+     * opsiRecord(): di sana orang memilih dari daftar, di sini tidak ada yang
+     * melihat hasil tebakannya sebelum pratinjau.
+     *
+     * Induknya dicari lebih dulu, baru barisnya lewat kunci asing. whereHas()
+     * akan memeriksa induk untuk tiap baris dari puluhan ribu baris detail.
+     *
+     * @param  array<int, string>  $kode
+     * @return array<int, array{record: Model, kode: string, label: string, penanda: array<int, string>}>
+     */
+    public function recordPerKode(string $modul, array $kode): array
+    {
+        $konfigurasi = $this->konfigurasiModul($modul);
+        $kelas = $konfigurasi['model'];
+        $kode = array_values(array_unique(array_map('strval', $kode)));
+
+        if (! isset($konfigurasi['induk'])) {
+            if (! isset($konfigurasi['kode'])) {
+                return [];
+            }
+
+            return $kelas::query()->whereIn($konfigurasi['kode'], $kode)->get()
+                ->map(fn ($record) => [
+                    'record' => $record,
+                    'kode' => (string) $record->{$konfigurasi['kode']},
+                    'label' => (string) $record->{$konfigurasi['kode']},
+                    'penanda' => [],
+                ])->all();
+        }
+
+        $namaInduk = $konfigurasi['induk']['relasi'];
+        $kolomKode = $konfigurasi['induk']['kode'];
+        $relasi = (new $kelas)->{$namaInduk}();
+        $kunciInduk = $relasi->getOwnerKeyName();
+
+        $induk = $relasi->getRelated()->newQuery()->whereIn($kolomKode, $kode)->get()->keyBy($kunciInduk);
+
+        if ($induk->isEmpty()) {
+            return [];
+        }
+
+        $jalurUnit = $this->jalurUnit($konfigurasi);
+        $relasiBahan = $konfigurasi['label_relasi']['relasi'] ?? null;
+        $query = $kelas::query()->whereIn($relasi->getForeignKeyName(), $induk->keys()->all());
+
+        if ($relasiBahan !== null) {
+            $query->with($relasiBahan);
+        }
+
+        foreach ($jalurUnit as $jalur) {
+            $query->with($jalur['relasi']);
+        }
+
+        $adaSerial = $jalurUnit !== [] || ! empty($konfigurasi['label_unit'])
+            || isset($konfigurasi['field']['serial_number']);
+
+        return $query->get()->map(function ($record) use (
+            $induk, $relasi, $kolomKode, $konfigurasi, $relasiBahan, $jalurUnit, $adaSerial
+        ) {
+            $kodeInduk = (string) $induk[$record->{$relasi->getForeignKeyName()}]->{$kolomKode};
+            $bahan = $relasiBahan !== null ? $record->{$relasiBahan} : null;
+            $nama = $bahan?->{$konfigurasi['label_relasi']['kolom'] ?? ''};
+
+            if (blank($nama) && isset($konfigurasi['label_kolom'])) {
+                $nama = $record->{$konfigurasi['label_kolom']};
+            }
+
+            $unit = $jalurUnit !== [] && blank($bahan) ? $this->penandaUnit($record, $jalurUnit) : null;
+
+            $penanda = array_filter([
+                $bahan?->kode_bahan,
+                $nama,
+                $unit,
+                $adaSerial ? $record->serial_number : null,
+            ], 'filled');
+
+            return [
+                'record' => $record,
+                'kode' => $kodeInduk,
+                'label' => $kodeInduk . ' — ' . ($nama ?: $unit ?: ($adaSerial ? $record->serial_number : null) ?: '#' . $record->getKey()),
+                'penanda' => array_values(array_unique(array_map('strval', $penanda))),
+            ];
+        })->all();
+    }
+
+    /**
      * Kode record target untuk ditampilkan, mis. "KBM - 0001".
      *
      * Untuk tabel detail, kodenya diambil dari induknya: baris detail tidak
@@ -1036,6 +1138,17 @@ class PerbaikanDataService
         }
 
         return (float) $teks;
+    }
+
+    /**
+     * Angka baku untuk diisikan kembali ke kotak "Nilai baru".
+     *
+     * "1.234" ditolak angkaDariForm() karena titiknya bisa berarti ribuan.
+     * Ditulis "1.2340" nilainya sama dan tidak ambigu lagi.
+     */
+    public function angkaUntukForm(?string $baku): ?string
+    {
+        return $baku !== null && preg_match('/^-?\d{1,3}\.\d{3}$/', $baku) ? $baku . '0' : $baku;
     }
 
     /**

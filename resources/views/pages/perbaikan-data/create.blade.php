@@ -203,6 +203,43 @@
                                                          daftar berisi enam baris siap kirim. --}}
                                                     <span id="jumlahBaris" class="text-xs text-gray-500"></span>
                                                 </div>
+                                                {{-- Impor Excel. Bekerja tanpa jenis yang dicentang: jenisnya dibaca
+                                                     dari berkas dan ikut dicentang begitu barisnya dimasukkan. --}}
+                                                <div class="mt-3 rounded-md border border-dashed border-gray-300 p-3">
+                                                    <div class="flex flex-wrap items-center gap-3">
+                                                        <button type="button" id="tombolImpor"
+                                                            class="rounded-md border border-indigo-600 px-3 py-1.5 text-sm font-semibold text-indigo-600 hover:bg-indigo-50">
+                                                            Impor dari Excel
+                                                        </button>
+                                                        <a href="{{ route('perbaikan-data.template-impor') }}" class="text-sm text-indigo-600 hover:underline">Unduh template Excel</a>
+                                                        <input type="file" id="berkasImpor" accept=".xlsx" class="hidden">
+                                                        <input type="file" name="berkas_impor[]" id="berkasImporKirim" multiple class="hidden">
+                                                    </div>
+                                                    <p id="pesanImpor" class="text-xs text-gray-500 mt-2" role="status">Untuk banyak perubahan sekaligus. Hasilnya diperiksa dulu sebelum masuk ke daftar.</p>
+                                                    <ul id="daftarBerkasImpor" class="text-xs text-gray-600"></ul>
+                                                    <div id="pratinjauImpor" class="hidden mt-3">
+                                                        <div class="max-h-[60vh] overflow-auto rounded-md border border-gray-200">
+                                                            <table class="min-w-full text-sm text-left">
+                                                                <thead class="bg-gray-100 text-xs text-gray-600 sticky top-0">
+                                                                    <tr>
+                                                                        <th class="px-2 py-2">Baris</th>
+                                                                        <th class="px-2 py-2">Status</th>
+                                                                        <th class="px-2 py-2" style="min-width: 18rem">Data</th>
+                                                                        <th class="px-2 py-2 whitespace-nowrap">Nilai sekarang</th>
+                                                                        <th class="px-2 py-2 whitespace-nowrap">Nilai baru</th>
+                                                                        <th class="px-2 py-2" style="min-width: 12rem">Alasan</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody id="isiPratinjau" class="divide-y bg-white"></tbody>
+                                                            </table>
+                                                        </div>
+                                                        <div class="mt-3 flex items-center gap-3">
+                                                            <button type="button" id="masukkanImpor"
+                                                                class="rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500"></button>
+                                                            <button type="button" id="batalImpor" class="text-sm text-gray-600 hover:underline">Batal</button>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                                 <input type="hidden" name="perubahan" id="perubahanJson">
                                                 <p id="pesanJenis" class="text-xs text-amber-700 mt-2"></p>
                                                 <p class="text-xs text-gray-500 mt-2">
@@ -975,7 +1012,9 @@
                 sinkron();
             }
 
-            function buatBaris() {
+            // `borongan` true dipakai impor: penomoran ulang seluruh daftar di tiap
+            // baris membuat ratusan baris terasa macet, jadi cukup sekali di akhir.
+            function buatBaris(borongan) {
                 const baris = document.createElement('div');
                 baris.className = 'border border-gray-200 rounded-md p-3 bg-gray-50';
                 baris.setAttribute('data-baris', '');
@@ -1088,7 +1127,7 @@
 
                 wadah.appendChild(baris);
                 isiPilihanKolom(baris);
-                nomorUlang();
+                if (borongan !== true) nomorUlang();
                 return baris;
             }
 
@@ -1199,9 +1238,10 @@
                 sinkron();
             });
 
-            // Isi ulang baris yang sudah tersimpan (form edit).
-            barisAwal.forEach(function (awal) {
-                const baris = buatBaris();
+            // Isi satu baris dari data yang sudah lengkap: baris tersimpan di form
+            // edit, dan baris hasil impor Excel.
+            function isiBaris(awal) {
+                const baris = buatBaris(true);
 
                 // Modul recordnya diketahui dari baris tersimpan, jadi disetel
                 // lebih dulu: daftar kolom disusun dari situ, dan tanpa ini
@@ -1245,7 +1285,191 @@
                     baris.querySelector('[data-bahan-qty]').value = cocok[3];
                     baris.dataset.tampilBaru = awal.nilai_baru;
                 }
+
+                return baris;
+            }
+
+            // ===== Impor dari Excel =====
+
+            const tombolImpor = document.getElementById('tombolImpor');
+            const berkasImpor = document.getElementById('berkasImpor');
+            const berkasKirim = document.getElementById('berkasImporKirim');
+            const pesanImpor = document.getElementById('pesanImpor');
+            const pratinjau = document.getElementById('pratinjauImpor');
+            const isiPratinjau = document.getElementById('isiPratinjau');
+            const tombolMasukkan = document.getElementById('masukkanImpor');
+            const berkasTerpakai = new DataTransfer();
+            let hasilImpor = [];
+            let berkasDiperiksa = null;
+
+            function kabarImpor(teks, jenis) {
+                pesanImpor.textContent = teks;
+                pesanImpor.className = 'text-xs mt-2 ' + (jenis === 'error' ? 'text-red-600' : 'text-gray-500');
+            }
+
+            function tutupPratinjau() {
+                pratinjau.classList.add('hidden');
+                isiPratinjau.innerHTML = '';
+                hasilImpor = [];
+                berkasDiperiksa = null;
+            }
+
+            function gambarPratinjau() {
+                const lencana = {
+                    siap: ['Siap', 'bg-green-100 text-green-700'],
+                    dilewati: ['Dilewati', 'bg-gray-100 text-gray-600'],
+                    ditolak: ['Ditolak', 'bg-red-50 text-red-700']
+                };
+                // Yang ditolak ditaruh di atas: itu yang perlu dikerjakan, dan di
+                // daftar ratusan baris ia mudah terlewat kalau urut nomor.
+                const urutan = { ditolak: 0, siap: 1, dilewati: 2 };
+                const potongan = document.createDocumentFragment();
+
+                function sel(tr, kelas, teks) {
+                    const td = document.createElement('td');
+                    td.className = 'px-2 py-1.5 align-top ' + kelas;
+                    td.textContent = teks === null || teks === undefined ? '' : teks;
+                    tr.appendChild(td);
+                    return td;
+                }
+
+                hasilImpor.slice().sort(function (a, b) {
+                    return urutan[a.status] - urutan[b.status];
+                }).forEach(function (item) {
+                    const tr = document.createElement('tr');
+                    sel(tr, 'text-gray-500', item.baris);
+
+                    const tanda = document.createElement('span');
+                    tanda.className = 'rounded px-1.5 py-0.5 text-xs whitespace-nowrap ' + lencana[item.status][1];
+                    tanda.textContent = lencana[item.status][0];
+                    sel(tr, '', '').appendChild(tanda);
+
+                    const data = sel(tr, 'text-gray-800', [item.label, item.label_kolom].filter(Boolean).join('  ·  '));
+                    if (item.pesan) {
+                        const catatan = document.createElement('div');
+                        catatan.className = 'text-xs ' + (item.status === 'ditolak' ? 'text-red-700' : 'text-gray-500');
+                        catatan.textContent = item.pesan;
+                        data.appendChild(catatan);
+                    }
+
+                    sel(tr, 'text-gray-600 whitespace-nowrap', item.modul_id && item.nilai_lama === null ? '(kosong)' : item.nilai_lama);
+                    sel(tr, 'text-gray-900 whitespace-nowrap', item.nilai_baru);
+                    sel(tr, 'text-gray-600', item.alasan);
+                    potongan.appendChild(tr);
+                });
+
+                isiPratinjau.innerHTML = '';
+                isiPratinjau.appendChild(potongan);
+                pratinjau.classList.remove('hidden');
+            }
+
+            function jumlahStatus(status) {
+                return hasilImpor.filter(function (item) { return item.status === status; }).length;
+            }
+
+            tombolImpor.addEventListener('click', function () { berkasImpor.click(); });
+
+            berkasImpor.addEventListener('change', async function () {
+                const berkas = berkasImpor.files[0];
+                // Dikosongkan supaya memilih berkas yang sama setelah diperbaiki
+                // tetap memicu pemeriksaan ulang.
+                berkasImpor.value = '';
+                if (!berkas) return;
+
+                tutupPratinjau();
+                kabarImpor('Memeriksa ' + berkas.name + '...');
+                tombolImpor.disabled = true;
+
+                try {
+                    const kiriman = new FormData();
+                    kiriman.append('berkas', berkas);
+
+                    const jawab = await fetch("{{ route('perbaikan-data.pratinjau-impor') }}", {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'X-CSRF-TOKEN': document.querySelector('#perbaikanDataForm [name=_token]').value
+                        },
+                        body: kiriman
+                    });
+                    const data = await jawab.json().catch(function () { return {}; });
+
+                    if (!jawab.ok) {
+                        const salah = data.errors ? Object.values(data.errors)[0][0] : null;
+                        kabarImpor(jawab.status === 419
+                            ? 'Sesi sudah habis. Muat ulang halaman lalu unggah lagi.'
+                            : (data.pesan || salah || 'Berkasnya gagal diperiksa. Coba lagi.'), 'error');
+                        return;
+                    }
+
+                    hasilImpor = data.baris;
+                    berkasDiperiksa = berkas;
+                    const siap = jumlahStatus('siap');
+                    const ditolak = jumlahStatus('ditolak');
+
+                    kabarImpor(berkas.name + ': ' + siap + ' siap, ' + ditolak + ' ditolak, '
+                        + jumlahStatus('dilewati') + ' dilewati.'
+                        + (ditolak ? ' Yang ditolak tidak ikut masuk. Perbaiki di Excel lalu unggah lagi, atau lanjutkan tanpa baris itu.' : ''));
+                    tombolMasukkan.textContent = 'Masukkan ' + siap + ' baris ke daftar';
+                    tombolMasukkan.classList.toggle('hidden', siap === 0);
+                    gambarPratinjau();
+                } catch (e) {
+                    kabarImpor('Server tidak bisa dihubungi. Periksa koneksi lalu unggah lagi.', 'error');
+                } finally {
+                    tombolImpor.disabled = false;
+                }
             });
+
+            document.getElementById('batalImpor').addEventListener('click', function () {
+                tutupPratinjau();
+                kabarImpor('Impor dibatalkan. Daftar perubahan tidak berubah.');
+            });
+
+            tombolMasukkan.addEventListener('click', function () {
+                const siap = hasilImpor.filter(function (item) { return item.status === 'siap'; });
+
+                // Jenisnya dicentang lebih dulu: daftar kolom tiap baris disaring
+                // oleh centang itu.
+                document.querySelectorAll('[data-jenis]').forEach(function (kotak) {
+                    if (siap.some(function (item) { return item.jenis === kotak.value; })) {
+                        kotak.checked = true;
+                    }
+                });
+
+                // Kolom yang sudah ada di daftar tidak ditimpa. Dua baris untuk
+                // kolom yang sama ditolak server saat disimpan.
+                const ada = {};
+                JSON.parse(tersembunyi.value || '[]').forEach(function (item) {
+                    ada[item.modul + '#' + item.modul_id + '#' + item.field] = true;
+                });
+
+                const baru = siap.filter(function (item) {
+                    return !ada[item.modul + '#' + item.modul_id + '#' + item.field];
+                });
+
+                const dibuat = baru.map(isiBaris);
+
+                if (baru.length) {
+                    berkasTerpakai.items.add(berkasDiperiksa);
+                    berkasKirim.files = berkasTerpakai.files;
+
+                    const li = document.createElement('li');
+                    li.textContent = berkasDiperiksa.name + ' ikut dilampirkan.';
+                    document.getElementById('daftarBerkasImpor').appendChild(li);
+                }
+
+                const sudahAda = siap.length - baru.length;
+                tutupPratinjau();
+                segarkanJenis();
+                nomorUlang();
+                dibuat.forEach(lipat);
+                kabarImpor(baru.length + ' baris masuk ke daftar perubahan.'
+                    + (sudahAda ? ' ' + sudahAda + ' baris tidak dimasukkan karena kolomnya sudah ada di daftar.' : ''));
+            });
+
+            // Isi ulang baris yang sudah tersimpan (form edit).
+            barisAwal.forEach(isiBaris);
 
             segarkanJenis();
             nomorUlang();

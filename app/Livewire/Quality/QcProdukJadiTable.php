@@ -443,6 +443,8 @@ class QcProdukJadiTable extends Component
                     ->orWhereHas('qc2', fn($q) => $q->where('kode_qc', 'like', '%' . $this->search . '%'));
             })
             ->orderBy('created_at', 'desc')
+            // Unit yang disimpan bersamaan waktunya sama; tanpa id urutannya acak.
+            ->orderBy('id')
             ->paginate(10);
 
         return view('livewire.quality.qc-produk-jadi-table', [

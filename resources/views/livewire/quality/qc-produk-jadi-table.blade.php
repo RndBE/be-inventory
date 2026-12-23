@@ -92,7 +92,9 @@
 
             <tbody>
                 @forelse($qcList as $item)
-                    <tr class="intro-x">
+                    {{-- wire:key mengikat tombol ke unitnya. Tanpa ini, ganti halaman atau pencarian
+                         hanya mengganti tulisan, sedangkan tombolnya masih milik baris sebelumnya. --}}
+                    <tr class="intro-x" wire:key="qc-{{ $item->id }}">
                         <!-- Kode Produksi/List -->
                         <td>
                             {{-- <a href="{{ route('quality-page.qc-produk-jadi.view', $item->id) }}" class="font-medium">
@@ -194,39 +196,39 @@
                                 </a> --}}
                                 @can('qc1-produk-jadi')
                                     @if(!$item->qc1)
-                                        <button wire:ignore
+                                        <button
                                             wire:click="$dispatch('open-qc-modal', { id: {{ $item->id }}, qc: 1 })"
                                             class="flex items-center text-blue-600 cursor-pointer">
-                                            <i data-feather="check-circle" class="w-4 h-4 mr-1"></i> QC 1
+                                            <x-app.ikon-aksi nama="check-circle" /> QC 1
                                         </button>
                                     @endif
                                 @endcan
                                 @can('qc2-produk-jadi')
                                     {{-- Tombol QC 2 (hanya muncul jika QC1 sudah ada & QC2 belum ada) --}}
                                     @if($item->qc1 && !$item->qc2 && empty($item->serial_number))
-                                        <button wire:ignore
+                                        <button
                                             wire:click="$dispatch('open-qc-modal', { id: {{ $item->id }}, qc: 2 })"
                                             class="flex items-center text-green-600 cursor-pointer">
-                                            <i data-feather="check-circle" class="w-4 h-4 mr-1"></i> QC 2
+                                            <x-app.ikon-aksi nama="check-circle" /> QC 2
                                         </button>
                                     @endif
                                 @endcan
                                 @can('addgudang-qc-produk-jadi')
                                     @if(!$item->tanggal_masuk_gudang && $item->qc1)
                                         <button
-                                            x-data wire:ignore
+                                            x-data
                                             x-on:click="$dispatch('open-gudang-modal', { id: {{ $item->id }}, kodeList: '{{ $item->kode_list }}' })"
                                             class="flex items-center text-green-600">
-                                            <i data-feather="box" class="w-4 h-4 mr-1"></i> Add to Gudang
+                                            <x-app.ikon-aksi nama="box" /> Add to Gudang
                                         </button>
                                     @endif
                                 @endcan
                                 @can('hapus-qc-produk-jadi')
                                     <!-- Tombol Hapus -->
                                     @if(empty($item->serial_number))
-                                        <a wire:ignore wire:click="confirmDelete({{ $item->id }})"
+                                        <a wire:click="confirmDelete({{ $item->id }})"
                                         class="flex items-center text-red-600 cursor-pointer">
-                                            <i data-feather="trash-2" class="w-4 h-4 mr-1"></i> Hapus
+                                            <x-app.ikon-aksi nama="trash-2" /> Hapus
                                         </a>
                                     @endif
                                 @endcan

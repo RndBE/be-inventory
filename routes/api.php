@@ -11,7 +11,7 @@ use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\BahanMasukController;
 use App\Http\Controllers\Api\JenisBahanController;
 use App\Http\Controllers\Api\BahanSearchController;
-use App\Http\Controllers\API\DashboardApiController;
+use App\Http\Controllers\Api\DashboardApiController;
 use App\Http\Controllers\Api\QcProdukJadiController;
 use App\Http\Controllers\Api\UserApiController;
 use App\Http\Controllers\Api\AsetKaryawanApiController;
